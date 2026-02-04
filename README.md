@@ -4,7 +4,13 @@ A VS Code extension that visualizes file dependencies and structure as an intera
 
 ## Features
 
-- **File Graph**: Visualize your project's file structure and dependencies as an interactive force-directed graph
+- **File Graph Sidebar**: Interactive D3.js force-directed graph in the Explorer sidebar
+- **Auto-updates**: Graph automatically updates when you switch files
+- **Dependency visualization**: See what files your current file imports and what imports it
+- **Click interactions**:
+  - Single click to highlight connections
+  - Double click to open file in editor
+- **Drag & zoom**: Reposition nodes and zoom in/out
 
 ## Installation
 
@@ -14,8 +20,26 @@ A VS Code extension that visualizes file dependencies and structure as an intera
 
 ## Usage
 
-1. Open Command Palette (`Ctrl+Shift+P`)
-2. Run `Code Explorer: Show File Graph`
+1. Open the **File Graph** panel in the Explorer sidebar
+2. Open any source file - the graph will show its dependencies
+3. **Single click** a node to highlight its connections
+4. **Double click** a node to open that file
+5. **Drag** nodes to reposition them
+6. **Scroll** to zoom in/out
+7. Use the **refresh** button to rescan the workspace
+
+## Graph Colors
+
+| Color | Meaning |
+|-------|---------|
+| 🔵 Blue | Currently active file |
+| 🟢 Green | Files imported by active file |
+| 🟠 Orange | Files that import the active file |
+| ⚫ Gray | Indirect dependencies (2nd level) |
+
+## Supported Languages
+
+TypeScript, JavaScript, Python, Go, Java, Rust, Vue, Svelte
 
 ## Development
 

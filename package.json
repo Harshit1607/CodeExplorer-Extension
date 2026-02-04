@@ -13,13 +13,32 @@
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
+    "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "codeExplorer.fileGraphView",
+          "name": "File Graph"
+        }
+      ]
+    },
     "commands": [
       {
-        "command": "codeExplorer.showFileGraph",
-        "title": "Show File Graph",
-        "category": "Code Explorer"
+        "command": "codeExplorer.refreshFileGraph",
+        "title": "Refresh File Graph",
+        "category": "Code Explorer",
+        "icon": "$(refresh)"
       }
-    ]
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "codeExplorer.refreshFileGraph",
+          "when": "view == codeExplorer.fileGraphView",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",

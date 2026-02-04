@@ -1,0 +1,166 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    color: var(--vscode-foreground);
+    background-color: var(--vscode-sideBar-background);
+    overflow: hidden;
+}
+
+#status {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border);
+}
+
+#status.scanning {
+    color: var(--vscode-notificationsInfoIcon-foreground);
+}
+
+#status.error {
+    color: var(--vscode-notificationsErrorIcon-foreground);
+}
+
+#graph-container {
+    width: 100%;
+    height: calc(100vh - 40px);
+    overflow: hidden;
+}
+
+#graph {
+    width: 100%;
+    height: 100%;
+}
+
+.node {
+    cursor: pointer;
+}
+
+.node circle {
+    stroke-width: 2px;
+    transition: r 0.2s ease;
+}
+
+.node:hover circle {
+    stroke-width: 3px;
+}
+
+.node.active circle {
+    fill: #3b82f6;
+    stroke: #60a5fa;
+}
+
+.node.import circle {
+    fill: #22c55e;
+    stroke: #4ade80;
+}
+
+.node.importedBy circle {
+    fill: #f59e0b;
+    stroke: #fbbf24;
+}
+
+.node.indirect circle {
+    fill: #6b7280;
+    stroke: #9ca3af;
+}
+
+.node.highlighted circle {
+    stroke-width: 3px;
+    filter: brightness(1.2);
+}
+
+.node.dimmed circle {
+    opacity: 0.3;
+}
+
+.node text {
+    font-size: 10px;
+    fill: var(--vscode-foreground);
+    pointer-events: none;
+    text-anchor: middle;
+}
+
+.node.dimmed text {
+    opacity: 0.3;
+}
+
+.link {
+    fill: none;
+    stroke-opacity: 0.6;
+    stroke-width: 1.5px;
+}
+
+.link.imports {
+    stroke: #22c55e;
+}
+
+.link.importedBy {
+    stroke: #f59e0b;
+}
+
+.link.highlighted {
+    stroke-opacity: 1;
+    stroke-width: 2.5px;
+}
+
+.link.dimmed {
+    stroke-opacity: 0.1;
+}
+
+#tooltip {
+    position: absolute;
+    padding: 8px 12px;
+    background: var(--vscode-editorWidget-background);
+    border: 1px solid var(--vscode-editorWidget-border);
+    border-radius: 4px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    z-index: 1000;
+    max-width: 300px;
+    word-wrap: break-word;
+}
+
+#tooltip.visible {
+    opacity: 1;
+}
+
+.legend {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    background: var(--vscode-sideBar-background);
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.legend-item:last-child {
+    margin-bottom: 0;
+}
+
+.legend-color {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 6px;
+}
+
+.legend-color.active { background: #3b82f6; }
+.legend-color.import { background: #22c55e; }
+.legend-color.importedBy { background: #f59e0b; }
+.legend-color.indirect { background: #6b7280; }

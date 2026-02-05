@@ -85,7 +85,8 @@ export class FileScanner {
             } else if (entry.isFile()) {
                 const ext = path.extname(entry.name).toLowerCase();
                 if (SOURCE_EXTENSIONS.has(ext)) {
-                    const relativePath = path.relative(this.workspaceRoot, fullPath);
+                    const relativePath = path.relative(this.workspaceRoot, fullPath)
+                        .replace(/\\/g, '/');
                     fileList.push(relativePath);
 
                     const fileInfo = await this.analyzeFile(fullPath, relativePath);

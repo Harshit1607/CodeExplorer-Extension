@@ -2,7 +2,13 @@
   "name": "code-explorer",
   "displayName": "Code Explorer",
   "description": "Visualize file dependencies and structure as an interactive graph",
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "publisher": "HarshitBareja",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Harshit1607/CodeExplorer-Extension.git"
+  },
+  "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -28,6 +34,17 @@
         "title": "Refresh File Graph",
         "category": "Code Explorer",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "codeExplorer.showInGraph",
+        "title": "Show in File Graph",
+        "category": "Code Explorer"
+      },
+      {
+        "command": "codeExplorer.openFullGraph",
+        "title": "Open Full Graph View",
+        "category": "Code Explorer",
+        "icon": "$(layout-centered)"
       }
     ],
     "menus": {
@@ -35,7 +52,18 @@
         {
           "command": "codeExplorer.refreshFileGraph",
           "when": "view == codeExplorer.fileGraphView",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "codeExplorer.openFullGraph",
+          "when": "view == codeExplorer.fileGraphView",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "codeExplorer.showInGraph",
+          "group": "7_navigation"
         }
       ]
     }

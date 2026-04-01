@@ -21,22 +21,23 @@ export interface GraphData {
     activeFile: string;
 }
 
-export function buildGraphForFile(
-    activeFile: string,
-    scanResult: ScanResult,
-    maxDepth: number = 2
+export function buildGraphForFiles(
+    entryFiles: string[],
+    scanResult: ScanResult
 ): GraphData {
     const nodes: GraphNode[] = [];
     const links: GraphLink[] = [];
     const nodeIds = new Set<string>();
 
-    const fileInfo = scanResult.files.get(activeFile);
-    if (!fileInfo) {
-        return { nodes: [], links: [], activeFile };
-    }
-
     const addNode = (filePath: string, type: GraphNode['type']): void => {
         if (nodeIds.has(filePath)) {
+            // If the node already exists as 'indirect' but now we found it's a direct connection
+            if (type !== 'indirect') {
+                const node = nodes.find(n => n.id === filePath);
+                if (node && node.type === 'indirect') {
+                    node.type = type;
+                }
+            }
             return;
         }
         nodeIds.add(filePath);
@@ -51,63 +52,39 @@ export function buildGraphForFile(
         });
     };
 
-    addNode(activeFile, 'active');
-
-    for (const imported of fileInfo.resolvedImports) {
-        addNode(imported, 'import');
-        links.push({
-            source: activeFile,
-            target: imported,
-            type: 'imports'
-        });
+    // Add all initial selected files
+    for (const file of entryFiles) {
+        addNode(file, 'active');
     }
 
-    const importedByList = scanResult.importedBy.get(activeFile) || [];
-    for (const importer of importedByList) {
-        addNode(importer, 'importedBy');
-        links.push({
-            source: importer,
-            target: activeFile,
-            type: 'importedBy'
-        });
-    }
-
-    if (maxDepth >= 2) {
-        for (const imported of fileInfo.resolvedImports) {
-            const importedFileInfo = scanResult.files.get(imported);
-            if (importedFileInfo) {
-                for (const secondLevel of importedFileInfo.resolvedImports) {
-                    if (!nodeIds.has(secondLevel)) {
-                        addNode(secondLevel, 'indirect');
-                        links.push({
-                            source: imported,
-                            target: secondLevel,
-                            type: 'imports'
-                        });
-                    }
-                }
+    // Add direct imports and importers for each selected file
+    for (const file of entryFiles) {
+        // Direct Imports (Outgoing Links)
+        const fileInfo = scanResult.files.get(file);
+        if (fileInfo) {
+            for (const imported of fileInfo.resolvedImports) {
+                addNode(imported, 'import');
+                links.push({
+                    source: file,
+                    target: imported,
+                    type: 'imports'
+                });
             }
         }
 
+        // Direct Importers (Incoming Links)
+        const importedByList = scanResult.importedBy.get(file) || [];
         for (const importer of importedByList) {
-            const importerFileInfo = scanResult.files.get(importer);
-            if (importerFileInfo) {
-                const secondLevelImporters = scanResult.importedBy.get(importer) || [];
-                for (const secondLevel of secondLevelImporters) {
-                    if (!nodeIds.has(secondLevel)) {
-                        addNode(secondLevel, 'indirect');
-                        links.push({
-                            source: secondLevel,
-                            target: importer,
-                            type: 'importedBy'
-                        });
-                    }
-                }
-            }
+            addNode(importer, 'importedBy');
+            links.push({
+                source: importer,
+                target: file,
+                type: 'importedBy'
+            });
         }
     }
 
-    return { nodes, links, activeFile };
+    return { nodes, links, activeFile: entryFiles[0] || '' };
 }
 
 export function buildFullGraph(scanResult: ScanResult): GraphData {

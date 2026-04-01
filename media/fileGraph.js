@@ -3,62 +3,90 @@
 
     let simulation = null;
     let svg = null;
-    let container = null;
+    let zoomContent = null;
     let currentData = null;
-    let selectedNode = null;
 
-    const width = 400;
-    const height = 400;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
 
     function init() {
         svg = d3.select('#graph')
             .attr('width', '100%')
-            .attr('height', '100%')
-            .attr('viewBox', [0, 0, width, height]);
+            .attr('height', '100%');
 
+        // Arrowhead definition
         svg.append('defs').append('marker')
             .attr('id', 'arrowhead')
             .attr('viewBox', '-0 -5 10 10')
-            .attr('refX', 20)
+            .attr('refX', 25)
             .attr('refY', 0)
             .attr('orient', 'auto')
             .attr('markerWidth', 6)
             .attr('markerHeight', 6)
             .append('path')
             .attr('d', 'M 0,-5 L 10,0 L 0,5')
-            .attr('fill', '#6b7280');
+            .attr('fill', '#6366f1');
 
-        container = svg.append('g');
+        zoomContent = svg.append('g');
 
         const zoom = d3.zoom()
-            .scaleExtent([0.1, 4])
+            .scaleExtent([0.1, 8])
             .on('zoom', (event) => {
-                container.attr('transform', event.transform);
+                zoomContent.attr('transform', event.transform);
             });
 
         svg.call(zoom);
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            if (currentData) renderGraph(currentData);
+        });
+
+        // Add Legend
+        d3.select('.legend').remove();
+        const legend = d3.select('body').append('div')
+            .attr('class', 'legend');
+
+        const legendItems = [
+            { label: 'Selected Files', color: 'active' },
+            { label: 'Imports', color: 'import' },
+            { label: 'Imported By', color: 'importedBy' }
+        ];
+
+        legendItems.forEach(item => {
+            const div = legend.append('div').attr('class', 'legend-item');
+            div.append('div').attr('class', `legend-color ${item.color}`);
+            div.append('span').text(item.label);
+        });
 
         vscode.postMessage({ type: 'ready' });
     }
 
     function updateStatus(message, type = '') {
         const status = document.getElementById('status');
-        status.textContent = message;
-        status.className = type;
+        if (status) {
+            status.textContent = message;
+            status.className = type;
+        }
     }
 
     function renderGraph(data) {
         currentData = data;
-        selectedNode = data.activeFile;
+        
+        width = window.innerWidth;
+        height = window.innerHeight;
+        svg.attr('viewBox', [0, 0, width, height]);
 
-        container.selectAll('*').remove();
+        zoomContent.selectAll('*').remove();
 
         if (!data.nodes || data.nodes.length === 0) {
-            updateStatus('No dependencies found for this file');
+            updateStatus('No connections found');
             return;
         }
 
-        updateStatus(`${data.nodes.length} files, ${data.links.length} connections`);
+        updateStatus(`${data.nodes.length} files found`);
 
         const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
 
@@ -66,15 +94,17 @@
             ...l,
             source: nodeMap.get(l.source) || l.source,
             target: nodeMap.get(l.target) || l.target
-        }));
+        })).filter(l => l.source && l.target);
 
         simulation = d3.forceSimulation(data.nodes)
-            .force('link', d3.forceLink(links).id(d => d.id).distance(80))
-            .force('charge', d3.forceManyBody().strength(-200))
+            .force('link', d3.forceLink(links).id(d => d.id).distance(150))
+            .force('charge', d3.forceManyBody().strength(-400))
             .force('center', d3.forceCenter(width / 2, height / 2))
-            .force('collision', d3.forceCollide().radius(30));
+            .force('collision', d3.forceCollide().radius(50))
+            .force('x', d3.forceX(width / 2).strength(0.1))
+            .force('y', d3.forceY(height / 2).strength(0.1));
 
-        const link = container.append('g')
+        const link = zoomContent.append('g')
             .attr('class', 'links')
             .selectAll('line')
             .data(links)
@@ -83,7 +113,7 @@
             .attr('class', d => `link ${d.type}`)
             .attr('marker-end', 'url(#arrowhead)');
 
-        const node = container.append('g')
+        const node = zoomContent.append('g')
             .attr('class', 'nodes')
             .selectAll('g')
             .data(data.nodes)
@@ -96,11 +126,11 @@
                 .on('end', dragended));
 
         node.append('circle')
-            .attr('r', d => d.type === 'active' ? 12 : 8);
+            .attr('r', d => d.type === 'active' ? 16 : 12);
 
         node.append('text')
-            .attr('dy', 20)
-            .text(d => d.label.length > 15 ? d.label.substring(0, 12) + '...' : d.label);
+            .attr('dy', 30)
+            .text(d => d.label.length > 25 ? d.label.substring(0, 22) + '...' : d.label);
 
         node.on('click', (event, d) => {
             event.stopPropagation();
@@ -124,7 +154,7 @@
         });
 
         svg.on('click', () => {
-            clearHighlight(data.nodes, links, node, link);
+            clearHighlight(node, link);
         });
 
         simulation.on('tick', () => {
@@ -136,6 +166,26 @@
 
             node.attr('transform', d => `translate(${d.x},${d.y})`);
         });
+        
+        // Dynamic Zoom to Fit
+        setTimeout(() => {
+           const bounds = zoomContent.node().getBBox();
+           if (bounds.width > 0 && bounds.height > 0) {
+                const fullWidth = width;
+                const fullHeight = height;
+                const dx = bounds.width;
+                const dy = bounds.height;
+                const x = bounds.x + dx / 2;
+                const y = bounds.y + dy / 2;
+                const scale = 0.85 / Math.max(dx / fullWidth, dy / fullHeight);
+                const translate = [fullWidth / 2 - scale * x, fullHeight / 2 - scale * y];
+
+                svg.transition().duration(750).call(
+                    d3.zoom().transform,
+                    d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale)
+                );
+           }
+        }, 150);
     }
 
     function highlightConnections(d, nodes, links, nodeSelection, linkSelection) {
@@ -143,8 +193,8 @@
         const connectedLinks = new Set();
 
         links.forEach((link, i) => {
-            const sourceId = typeof link.source === 'object' ? link.source.id : link.source;
-            const targetId = typeof link.target === 'object' ? link.target.id : link.target;
+            const sourceId = link.source.id;
+            const targetId = link.target.id;
 
             if (sourceId === d.id || targetId === d.id) {
                 connectedNodes.add(sourceId);
@@ -162,7 +212,7 @@
             .classed('dimmed', (l, i) => !connectedLinks.has(i));
     }
 
-    function clearHighlight(nodes, links, nodeSelection, linkSelection) {
+    function clearHighlight(nodeSelection, linkSelection) {
         nodeSelection
             .classed('highlighted', false)
             .classed('dimmed', false);
@@ -175,12 +225,15 @@
     function showTooltip(event, d) {
         const tooltip = document.getElementById('tooltip');
         tooltip.innerHTML = `
-            <strong>${d.label}</strong><br>
-            <span style="color: var(--vscode-descriptionForeground)">${d.fullPath}</span><br>
-            <span style="color: var(--vscode-descriptionForeground)">Language: ${d.language}</span>
+            <strong>${d.label}</strong>
+            <div style="color: #9ca3af; font-size: 10px; margin-bottom: 4px;">${d.fullPath}</div>
+            <div style="display: flex; gap: 8px; margin-top: 6px;">
+                <span style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${d.language}</span>
+                <span style="background: rgba(255, 255, 255, 0.1); color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${d.type.toUpperCase()}</span>
+            </div>
         `;
-        tooltip.style.left = (event.pageX + 10) + 'px';
-        tooltip.style.top = (event.pageY - 10) + 'px';
+        tooltip.style.left = (event.pageX + 15) + 'px';
+        tooltip.style.top = (event.pageY - 15) + 'px';
         tooltip.classList.add('visible');
     }
 
@@ -214,7 +267,7 @@
                 renderGraph(message.data);
                 break;
             case 'scanning':
-                updateStatus('Scanning workspace...', 'scanning');
+                updateStatus('Analyzing Project structure...', 'scanning');
                 break;
             case 'error':
                 updateStatus(message.message, 'error');
@@ -224,3 +277,5 @@
 
     init();
 })();
+
+

@@ -1,6 +1,6 @@
 {
-  "name": "code-explorer",
-  "displayName": "Code Explorer",
+  "name": "codebase-explorer",
+  "displayName": "Codebase Explorer",
   "description": "Visualize file dependencies and structure as an interactive graph",
   "version": "0.1.0",
   "publisher": "HarshitBareja",
@@ -9,6 +9,7 @@
     "url": "https://github.com/Harshit1607/CodeExplorer-Extension.git"
   },
   "license": "MIT",
+  "icon": "media/icon.png",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -32,18 +33,18 @@
       {
         "command": "codeExplorer.refreshFileGraph",
         "title": "Refresh File Graph",
-        "category": "Code Explorer",
+        "category": "Codebase Explorer",
         "icon": "$(refresh)"
       },
       {
         "command": "codeExplorer.showInGraph",
         "title": "Show in File Graph",
-        "category": "Code Explorer"
+        "category": "Codebase Explorer"
       },
       {
         "command": "codeExplorer.openFullGraph",
         "title": "Open Full Graph View",
-        "category": "Code Explorer",
+        "category": "Codebase Explorer",
         "icon": "$(layout-centered)"
       }
     ],

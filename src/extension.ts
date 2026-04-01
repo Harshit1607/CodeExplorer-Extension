@@ -3,7 +3,7 @@ import { FileGraphViewProvider } from './FileGraphViewProvider';
 import { FileGraphPanel } from './FileGraphPanel';
 
 export function activate(context: vscode.ExtensionContext) {
-    console.log('Code Explorer extension is now active');
+    console.log('Codebase Explorer extension is now active');
 
     const provider = new FileGraphViewProvider(context);
     let lastActiveFile: string | undefined = vscode.window.activeTextEditor?.document.uri.fsPath;

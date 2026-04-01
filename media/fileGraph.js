@@ -52,7 +52,8 @@
         const legendItems = [
             { label: 'Selected Files', color: 'active' },
             { label: 'Imports', color: 'import' },
-            { label: 'Imported By', color: 'importedBy' }
+            { label: 'Imported By', color: 'importedBy' },
+            { label: 'Indirect (2nd Level)', color: 'indirect' }
         ];
 
         legendItems.forEach(item => {
@@ -126,7 +127,11 @@
                 .on('end', dragended));
 
         node.append('circle')
-            .attr('r', d => d.type === 'active' ? 16 : 12);
+            .attr('r', d => {
+                if (d.type === 'active') return 16;
+                if (d.type === 'indirect') return 8;
+                return 12;
+            });
 
         node.append('text')
             .attr('dy', 30)

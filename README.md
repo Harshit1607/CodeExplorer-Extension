@@ -1,59 +1,55 @@
-# Code Explorer
+# Codebase Explorer 🚀
 
-A VS Code extension that visualizes file dependencies and structure as an interactive graph.
+[![Icon](media/icon.png)](https://marketplace.visualstudio.com/items?itemName=HarshitBareja.code-explorer)
 
-## Features
+Visualize your project's architecture with a stunning, interactive dependency graph directly inside VS Code. Stop guessing how your files are connected and start seeing the big picture.
 
-- **File Graph Sidebar**: Interactive D3.js force-directed graph in the Explorer sidebar
-- **Auto-updates**: Graph automatically updates when you switch files
-- **Dependency visualization**: See what files your current file imports and what imports it
-- **Click interactions**:
-  - Single click to highlight connections
-  - Double click to open file in editor
-- **Drag & zoom**: Reposition nodes and zoom in/out
+### 📊 Complex Relationship Mapping
+![Complex File Graph](./media/demograph_1.png)
 
-## Installation
+### 🎯 Path Highlighting
+![Dependency Path Highlighting](./media/demograph_2.png)
 
-1. Clone this repository
-2. Run `npm install`
-3. Press `F5` to open Extension Development Host
+## ✨ Core Features
 
-## Usage
+- **📊 Live Dependency Graph**: An interactive D3.js force-directed graph that lives in your Explorer sidebar.
+- **⚡ Real-time Updates**: The graph automatically shifts focus as you open and edit different files.
+- **🔍 Bi-directional Visualization**: See everything your current file imports, and every file that imports it.
+- **🖱️ Rich Interactions**:
+  - **Single Click**: Highlight the local dependency network.
+  - **Double Click**: Jump directly into the file in your editor.
+  - **Drag & Zoom**: Total control over your layout—zoom out for the macro view or in for the details.
+- **🚀 Full Screen Mode**: Open the graph in a full editor tab for an immersive exploration of complex structures.
 
-1. Open the **File Graph** panel in the Explorer sidebar
-2. Open any source file - the graph will show its dependencies
-3. **Single click** a node to highlight its connections
-4. **Double click** a node to open that file
-5. **Drag** nodes to reposition them
-6. **Scroll** to zoom in/out
-7. Use the **refresh** button to rescan the workspace
-
-## Graph Colors
+## 🌈 Visual Guide
 
 | Color | Meaning |
 |-------|---------|
-| 🔵 Blue | Currently active file |
-| 🟢 Green | Files imported by active file |
-| 🟠 Orange | Files that import the active file |
-| ⚫ Gray | Indirect dependencies (2nd level) |
+| 🔵 **Blue** | Currently active file |
+| 🟢 **Green** | Direct dependencies (imported by active file) |
+| 🟠 **Orange** | Dependents (files that import the active file) |
+| ⚫ **Gray** | Indirect dependencies (2nd level) |
 
-## Supported Languages
+## 🛠 Usage
 
-TypeScript, JavaScript, Python, Go, Java, Rust, Vue, Svelte
+1. Open the **File Graph** panel in the Explorer sidebar.
+2. Select any source file—the graph will instantly map its connections.
+3. Click nodes to see their immediate family of dependencies.
+4. Double-click to navigate your codebase visually.
+5. Use the **refresh** icon in the title bar to rescan your workspace.
 
-## Development
+## 🌎 Supported Languages
 
-```bash
-# Install dependencies
-npm install
+Out of the box support for:
+- TypeScript (`.ts`, `.tsx`)
+- JavaScript (`.js`, `.jsx`)
+- Python
+- Go
+- Java
+- Rust
+- Vue & Svelte
 
-# Compile
-npm run compile
 
-# Watch for changes
-npm run watch
-```
+## 📜 License
 
-## License
-
-MIT
+MIT © [Harshit Bareja](https://github.com/Harshit1607)

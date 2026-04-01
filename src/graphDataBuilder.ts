@@ -57,12 +57,16 @@ export function buildGraphForFiles(
         addNode(file, 'active');
     }
 
-    // Add direct imports and importers for each selected file
+    const directImports = new Set<string>();
+    const directImporters = new Set<string>();
+
+    // Step 1: Collect 1st level connections
     for (const file of entryFiles) {
         // Direct Imports (Outgoing Links)
         const fileInfo = scanResult.files.get(file);
         if (fileInfo) {
             for (const imported of fileInfo.resolvedImports) {
+                directImports.add(imported);
                 addNode(imported, 'import');
                 links.push({
                     source: file,
@@ -75,9 +79,39 @@ export function buildGraphForFiles(
         // Direct Importers (Incoming Links)
         const importedByList = scanResult.importedBy.get(file) || [];
         for (const importer of importedByList) {
+            directImporters.add(importer);
             addNode(importer, 'importedBy');
             links.push({
                 source: importer,
+                target: file,
+                type: 'importedBy'
+            });
+        }
+    }
+
+    // Step 2: Collect 2nd level connections (Indirect)
+    // 2nd level imports (Imports of our direct imports)
+    for (const file of directImports) {
+        const fileInfo = scanResult.files.get(file);
+        if (fileInfo) {
+            for (const indirectImport of fileInfo.resolvedImports) {
+                addNode(indirectImport, 'indirect');
+                links.push({
+                    source: file,
+                    target: indirectImport,
+                    type: 'imports'
+                });
+            }
+        }
+    }
+
+    // 2nd level importers (Files importing our direct importers)
+    for (const file of directImporters) {
+        const importedByList = scanResult.importedBy.get(file) || [];
+        for (const indirectImporter of importedByList) {
+            addNode(indirectImporter, 'indirect');
+            links.push({
+                source: indirectImporter,
                 target: file,
                 type: 'importedBy'
             });

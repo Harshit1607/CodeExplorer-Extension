@@ -1,14 +1,14 @@
 # Codebase Explorer 🚀
 
-[![Icon](https://raw.githubusercontent.com/Harshit1607/CodeExplorer-Extension/main/media/icon.png)](https://marketplace.visualstudio.com/items?itemName=HarshitBareja.code-explorer)
+[![Icon](https://raw.githubusercontent.com/Harshit1607/Media/main/codebaseExplorer/icon.png)](https://marketplace.visualstudio.com/items?itemName=HarshitBareja.code-explorer)
 
 Visualize your project's architecture with a stunning, interactive dependency graph directly inside VS Code. Stop guessing how your files are connected and start seeing the big picture.
 
 ### 📊 Complex Relationship Mapping
-![Complex File Graph](https://raw.githubusercontent.com/Harshit1607/CodeExplorer-Extension/main/media/demograph_1.png)
+![Complex File Graph](https://raw.githubusercontent.com/Harshit1607/Media/main/codebaseExplorer/demograph_1.png)
 
 ### 🎯 Path Highlighting
-![Dependency Path Highlighting](https://raw.githubusercontent.com/Harshit1607/CodeExplorer-Extension/main/media/demograph_2.png)
+![Dependency Path Highlighting](https://raw.githubusercontent.com/Harshit1607/Media/main/codebaseExplorer/demograph_2.png)
 
 ## ✨ Core Features
 

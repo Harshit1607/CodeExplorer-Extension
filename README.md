@@ -52,4 +52,4 @@ Out of the box support for:
 
 ## 📜 License
 
-MIT © [Harshit Bareja](https://github.com/Harshit1607)
+MIT © [Harshit Bareja](https://harshitbareja.onrender.com/)

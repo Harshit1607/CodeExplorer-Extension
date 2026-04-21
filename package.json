@@ -2,7 +2,7 @@
   "name": "codebase-explorer",
   "displayName": "Codebase Explorer",
   "description": "Visualize file dependencies and structure as an interactive graph",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "publisher": "HarshitBareja",
   "repository": {
     "type": "git",

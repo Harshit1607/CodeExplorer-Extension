@@ -10,7 +10,8 @@ const IGNORE_DIRS = new Set([
 
 const SOURCE_EXTENSIONS = new Set([
     '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
-    '.py', '.java', '.go', '.rs', '.vue', '.svelte'
+    '.py', '.java', '.go', '.rs', '.vue', '.svelte',
+    '.c', '.cpp', '.h', '.hpp', '.cc', '.hh'
 ]);
 
 export interface FileInfo {
@@ -132,7 +133,13 @@ export class FileScanner {
             '.go': 'go',
             '.rs': 'rust',
             '.vue': 'vue',
-            '.svelte': 'svelte'
+            '.svelte': 'svelte',
+            '.c': 'cpp',
+            '.cpp': 'cpp',
+            '.cc': 'cpp',
+            '.h': 'cpp',
+            '.hpp': 'cpp',
+            '.hh': 'cpp'
         };
         return langMap[ext] || 'unknown';
     }
@@ -161,16 +168,34 @@ export class FileScanner {
             }
         } else if (language === 'python') {
             // from ... import ...
-            const fromImportRegex = /^from\s+([\w.]+)\s+import/gm;
+            const fromImportRegex = /^\s*from\s+([.\w]+)\s+import\s+(?:\(([^)]+)\)|([^\n]+))/gm;
             let match;
             while ((match = fromImportRegex.exec(content)) !== null) {
-                imports.push(match[1]);
+                const baseModule = match[1];
+                const importedItemsStr = match[2] || match[3];
+                if (importedItemsStr) {
+                    const importedItems = importedItemsStr.split(',')
+                        .map(m => m.trim().split(/\s+/)[0])
+                        .filter(m => m && m !== '*' && !m.startsWith('#'));
+                    
+                    imports.push(baseModule);
+                    importedItems.forEach(item => {
+                        if (baseModule.endsWith('.')) {
+                            imports.push(`${baseModule}${item}`);
+                        } else {
+                            imports.push(`${baseModule}.${item}`);
+                        }
+                    });
+                }
             }
 
             // import ...
-            const importRegex = /^import\s+([\w.]+)/gm;
+            const importRegex = /^\s*import\s+([\w.,\s]+)/gm;
             while ((match = importRegex.exec(content)) !== null) {
-                imports.push(match[1]);
+                const modules = match[1].split(',').map(m => m.trim().split(/\s+/)[0]);
+                modules.forEach(m => {
+                    if (m) imports.push(m);
+                });
             }
         } else if (language === 'go') {
             const goImportRegex = /import\s+(?:\(\s*([\s\S]*?)\s*\)|"([^"]+)")/g;
@@ -185,6 +210,26 @@ export class FileScanner {
                     imports.push(match[2]);
                 }
             }
+        } else if (language === 'java') {
+            const javaImportRegex = /^\s*import\s+(?:static\s+)?([\w.*]+);/gm;
+            let match;
+            while ((match = javaImportRegex.exec(content)) !== null) {
+                imports.push(match[1]);
+            }
+        } else if (language === 'rust') {
+            const rustImportRegex = /^\s*use\s+([\w::{}*]+);/gm;
+            let match;
+            while ((match = rustImportRegex.exec(content)) !== null) {
+                // Simplified: take the first part before :: or {
+                const base = match[1].split('::')[0].split('{')[0];
+                if (base) imports.push(base);
+            }
+        } else if (language === 'cpp') {
+            const cppImportRegex = /^\s*#include\s+["<]([^">]+)[">]/gm;
+            let match;
+            while ((match = cppImportRegex.exec(content)) !== null) {
+                imports.push(match[1]);
+            }
         }
 
         return [...new Set(imports)];
@@ -193,21 +238,29 @@ export class FileScanner {
     private buildFileMap(fileList: string[]): void {
         this.fileMap.clear();
 
+        const allExts = Array.from(SOURCE_EXTENSIONS);
+
         for (const file of fileList) {
             const normalized = file.replace(/\\/g, '/');
             this.fileMap.set(normalized, file);
 
-            const withoutExt = normalized.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '');
-            if (!this.fileMap.has(withoutExt)) {
-                this.fileMap.set(withoutExt, file);
-            }
-
-            const basename = path.basename(normalized);
-            const basenameWithoutExt = basename.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '');
-            if (basenameWithoutExt === 'index') {
-                const dir = path.dirname(normalized);
-                if (!this.fileMap.has(dir)) {
-                    this.fileMap.set(dir, file);
+            // Strip extension for mapping
+            for (const ext of allExts) {
+                if (normalized.endsWith(ext)) {
+                    const withoutExt = normalized.slice(0, -ext.length);
+                    if (!this.fileMap.has(withoutExt)) {
+                        this.fileMap.set(withoutExt, file);
+                    }
+                    
+                    const basename = path.basename(normalized);
+                    const basenameWithoutExt = basename.slice(0, -ext.length);
+                    if (basenameWithoutExt === 'index' || basenameWithoutExt === '__init__') {
+                        const dir = path.dirname(normalized);
+                        if (!this.fileMap.has(dir)) {
+                            this.fileMap.set(dir, file);
+                        }
+                    }
+                    break;
                 }
             }
         }
@@ -217,37 +270,86 @@ export class FileScanner {
         const fileDir = path.dirname(fileInfo.relativePath).replace(/\\/g, '/');
 
         for (const imp of fileInfo.imports) {
+            let resolved: string | null = null;
+
             if (imp.startsWith('.')) {
-                const resolved = this.resolveRelativeImport(imp, fileDir);
-                if (resolved) {
-                    fileInfo.resolvedImports.push(resolved);
-                }
+                resolved = this.resolveRelativeImport(imp, fileDir, fileInfo.language);
             } else if (imp.startsWith('@/') || imp.startsWith('~/')) {
-                const resolved = this.resolveAliasImport(imp);
-                if (resolved) {
-                    fileInfo.resolvedImports.push(resolved);
+                resolved = this.resolveAliasImport(imp);
+            } else if (['python', 'java'].includes(fileInfo.language) && (imp.includes('.') || imp.startsWith('.'))) {
+                // Handle dot-notation imports for Python and Java
+                let pathFromDots = imp;
+                let dotsCount = 0;
+                while (pathFromDots.startsWith('.')) {
+                    dotsCount++;
+                    pathFromDots = pathFromDots.substring(1);
                 }
+                
+                pathFromDots = pathFromDots.replace(/\./g, '/');
+                
+                if (dotsCount > 0) {
+                    // Relative import (Python style: .module, ..module)
+                    // . -> ./
+                    // .. -> ../
+                    // ... -> ../../
+                    let relativePath = '';
+                    if (dotsCount === 1) {
+                        relativePath = './' + pathFromDots;
+                    } else {
+                        for (let i = 0; i < dotsCount - 1; i++) {
+                            relativePath += '../';
+                        }
+                        relativePath += pathFromDots;
+                    }
+                    resolved = this.resolveRelativeImport(relativePath, fileDir, fileInfo.language);
+                } else {
+                    // Absolute import from workspace root or search path
+                    if (this.fileMap.has(pathFromDots)) {
+                        resolved = this.fileMap.get(pathFromDots)!;
+                    } else {
+                        // Look for a partial match (e.g., if pathFromDots is 'app/api/search', find 'server/app/api/search')
+                        const suffix = '/' + pathFromDots;
+                        for (const [key, value] of this.fileMap.entries()) {
+                            if (key.endsWith(suffix) || key === pathFromDots) {
+                                resolved = value;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Check if it matches a file directly from root (e.g. for C++ includes)
+                if (this.fileMap.has(imp)) {
+                    resolved = this.fileMap.get(imp)!;
+                }
+            }
+
+            if (resolved) {
+                fileInfo.resolvedImports.push(resolved);
             } else {
                 fileInfo.externalImports.push(imp);
             }
         }
     }
 
-    private resolveRelativeImport(importPath: string, fromDir: string): string | null {
+    private resolveRelativeImport(importPath: string, fromDir: string, language: string): string | null {
         const resolved = path.posix.normalize(path.posix.join(fromDir, importPath));
 
         if (this.fileMap.has(resolved)) {
             return this.fileMap.get(resolved)!;
         }
 
-        const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs'];
+        const extensions = Array.from(SOURCE_EXTENSIONS);
         for (const ext of extensions) {
             if (this.fileMap.has(resolved + ext)) {
                 return this.fileMap.get(resolved + ext)!;
             }
         }
 
-        const indexPaths = ['/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
+        const indexPaths = [
+            '/index.ts', '/index.js', '/__init__.py', '/index.jsx', 
+            '/index.tsx', '/main.go', '/mod.rs', '/index.vue'
+        ];
         for (const idx of indexPaths) {
             if (this.fileMap.has(resolved + idx)) {
                 return this.fileMap.get(resolved + idx)!;
@@ -258,16 +360,27 @@ export class FileScanner {
     }
 
     private resolveAliasImport(importPath: string): string | null {
-        const withoutAlias = importPath.replace(/^[@~]\//, 'src/');
+        const withoutAlias = importPath.replace(/^[@~]\//, '');
 
-        if (this.fileMap.has(withoutAlias)) {
-            return this.fileMap.get(withoutAlias)!;
+        const exactPaths = [withoutAlias, 'src/' + withoutAlias, 'lib/' + withoutAlias, 'app/' + withoutAlias];
+        const extensions = Array.from(SOURCE_EXTENSIONS);
+
+        for (const p of exactPaths) {
+            if (this.fileMap.has(p)) return this.fileMap.get(p)!;
+            for (const ext of extensions) {
+                if (this.fileMap.has(p + ext)) return this.fileMap.get(p + ext)!;
+            }
+            const indexPaths = ['/index.ts', '/index.js', '/__init__.py', '/index.jsx', '/index.tsx', '/main.go', '/mod.rs', '/index.vue'];
+            for (const idx of indexPaths) {
+                if (this.fileMap.has(p + idx)) return this.fileMap.get(p + idx)!;
+            }
         }
 
-        const extensions = ['.ts', '.tsx', '.js', '.jsx'];
-        for (const ext of extensions) {
-            if (this.fileMap.has(withoutAlias + ext)) {
-                return this.fileMap.get(withoutAlias + ext)!;
+        // Try partial matching
+        const suffix = '/' + withoutAlias;
+        for (const [key, value] of this.fileMap.entries()) {
+            if (key.endsWith(suffix) || key === withoutAlias) {
+                return value;
             }
         }
 

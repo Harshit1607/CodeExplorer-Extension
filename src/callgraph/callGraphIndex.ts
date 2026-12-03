@@ -6,7 +6,8 @@
  * at most `maxFiles` files are parsed (the files asked for first, then product code before
  * tests / examples / docs), files above `maxFileBytes` are skipped, and parse results are
  * cached by modification time and size so a rebuild only re-parses files that changed. Imports
- * are resolved again only when the parsed files changed.
+ * are read from each file as it is parsed and resolved per file; every file's imports are
+ * resolved again only when files are added or removed.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -57,8 +58,13 @@ export interface CallGraphBuild {
     stats: IndexStats;
 }
 
-/** Each file's resolved imports, workspace-relative; optional, sharpens call resolution. */
-export type ImportResolver = (root: string) => Promise<ReadonlyMap<string, readonly string[]>>;
+/** Reads and resolves a file's imports; optional, sharpens call resolution. */
+export interface ImportResolver {
+    /** The import specifiers in a file's source. */
+    extract(rel: string, content: string): string[];
+    /** Resolves specifiers to workspace-relative paths among `files` (all candidate files). */
+    against(files: readonly string[]): (rel: string, specifiers: readonly string[]) => readonly string[];
+}
 
 export interface Progress {
     report(done: number, total: number): void;
@@ -76,6 +82,9 @@ interface CacheEntry {
     size: number;
     mtimeMs: number;
     parsed: ParsedSource | null;
+    specifiers: string[];
+    /** Resolved imports; cleared when the set of candidate files changes. */
+    imports?: readonly string[];
 }
 
 export class CancelledError extends Error {
@@ -92,18 +101,18 @@ function yieldToEventLoop(): Promise<void> {
 
 export class CallGraphIndex {
     private readonly cache = new Map<string, CacheEntry>();
-    /** Resolved imports for the cached files; dropped whenever the cached files change. */
-    private imports?: ReadonlyMap<string, readonly string[]>;
+    /** Resolves imports against the candidate files it was made for. */
+    private resolution?: { files: string; resolve: ReturnType<ImportResolver['against']> };
 
     constructor(
         private readonly parser: SourceParser = new SourceParser(),
-        private readonly resolveImports?: ImportResolver,
+        private readonly importResolver?: ImportResolver,
     ) {}
 
     /** Drop every cached parse result. */
     clear(): void {
         this.cache.clear();
-        this.imports = undefined;
+        this.resolution = undefined;
     }
 
     async build(options: IndexOptions, progress?: Progress): Promise<CallGraphBuild> {
@@ -134,9 +143,8 @@ export class CallGraphIndex {
             live.add(file.rel);
             let entry = this.cache.get(file.rel);
             if (!entry || entry.size !== file.size || entry.mtimeMs !== file.mtimeMs) {
-                entry = { size: file.size, mtimeMs: file.mtimeMs, parsed: await this.parseFile(file) };
+                entry = { size: file.size, mtimeMs: file.mtimeMs, ...await this.parseFile(file) };
                 this.cache.set(file.rel, entry);
-                this.imports = undefined;
                 reparsed++;
                 if (reparsed % YIELD_EVERY === 0) {
                     progress?.report(i + 1, selected.length);
@@ -151,21 +159,35 @@ export class CallGraphIndex {
         for (const rel of [...this.cache.keys()]) {
             if (!live.has(rel)) {
                 this.cache.delete(rel);
-                this.imports = undefined;
             }
         }
 
-        if (this.resolveImports && !this.imports) {
-            await yieldToEventLoop();
+        const imports = new Map<string, readonly string[]>();
+        if (this.importResolver) {
+            const files = all.map(f => f.rel).sort();
+            const key = files.join('\n');
+            if (this.resolution?.files !== key) {
+                this.resolution = { files: key, resolve: this.importResolver.against(files) };
+                this.cache.forEach(entry => { entry.imports = undefined; });
+            }
+            let resolved = 0;
             try {
-                this.imports = await this.resolveImports(options.root);
+                for (const file of selected) {
+                    const entry = this.cache.get(file.rel)!;
+                    if (!entry.imports) {
+                        entry.imports = this.resolution.resolve(file.rel, entry.specifiers);
+                        if (++resolved % YIELD_EVERY === 0) {
+                            await yieldToEventLoop();
+                        }
+                    }
+                    imports.set(file.rel, entry.imports);
+                }
             } catch (err) {
                 console.error('Codebase Explorer: import resolution for the call graph failed:', err);
             }
-            await yieldToEventLoop();
         }
 
-        const graph = buildCallGraph(parsed, this.imports ?? new Map());
+        const graph = buildCallGraph(parsed, imports);
         return {
             query: new CallGraphQuery(graph),
             files: live,
@@ -180,13 +202,16 @@ export class CallGraphIndex {
         };
     }
 
-    private async parseFile(file: CandidateFile): Promise<ParsedSource | null> {
+    private async parseFile(file: CandidateFile): Promise<{ parsed: ParsedSource | null; specifiers: string[] }> {
         try {
             const content = await fs.promises.readFile(file.abs, 'utf-8');
-            return await this.parser.parse(file.rel, content);
+            return {
+                parsed: await this.parser.parse(file.rel, content),
+                specifiers: this.importResolver?.extract(file.rel, content) ?? [],
+            };
         } catch (err) {
             console.error(`Codebase Explorer: could not parse ${file.rel}:`, err);
-            return null;
+            return { parsed: null, specifiers: [] };
         }
     }
 

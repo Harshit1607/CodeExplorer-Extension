@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { after, before, describe, it } from 'node:test';
-import { CallGraphIndex } from '../../callgraph/callGraphIndex';
+import { CallGraphIndex, ImportResolver } from '../../callgraph/callGraphIndex';
 import { classifyPath, languageFamily } from '../../callgraph/languages';
 
 describe('CallGraphIndex', () => {
@@ -83,35 +83,63 @@ describe('CallGraphIndex', () => {
         }
     });
 
+    /** Resolves `from .name import ...` to a sibling `name.py`, counting the work it does. */
+    function countingResolver() {
+        const counts = { extract: 0, against: 0, resolve: 0 };
+        const resolver: ImportResolver = {
+            extract(_rel, content) {
+                counts.extract++;
+                return [...content.matchAll(/^from \.(\w+) import/gm)].map(m => m[1]);
+            },
+            against(files) {
+                counts.against++;
+                return (rel, specifiers) => {
+                    counts.resolve++;
+                    const dir = path.posix.dirname(rel);
+                    return specifiers.map(s => path.posix.join(dir, `${s}.py`)).filter(f => files.includes(f));
+                };
+            },
+        };
+        return { counts, resolver };
+    }
+
     it('uses the import resolver to prefer imported functions', async () => {
         write('src/other.py', 'def helper():\n    pass\n');
         try {
-            const resolver = async () => new Map([['src/app.py', ['src/other.py']]]);
+            const { resolver } = countingResolver();
             const { query } = await new CallGraphIndex(undefined, resolver).build({ root });
-            assert.deepEqual(query.graph.get('src/app.py::main')!.calls, ['src/other.py::helper']);
+            assert.deepEqual(query.graph.get('src/app.py::main')!.calls, ['src/util.py::helper']);
         } finally {
             fs.rmSync(path.join(root, 'src', 'other.py'));
         }
     });
 
-    it('resolves imports again only when the parsed files changed', async () => {
-        let calls = 0;
-        const resolver = async () => {
-            calls++;
-            return new Map<string, string[]>();
-        };
-        const index = new CallGraphIndex(undefined, resolver);
-        await index.build({ root });
-        await index.build({ root });
-        assert.equal(calls, 1);
+    it('re-resolves only a changed file\'s imports, and every file\'s when files are added', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cex-imports-'));
+        const put = (name: string, content: string) => fs.writeFileSync(path.join(dir, name), content);
+        try {
+            put('a.py', 'from .b import f\n\ndef main():\n    f()\n');
+            put('b.py', 'def f():\n    pass\n');
+            put('c.py', 'def f():\n    pass\n');
+            const { counts, resolver } = countingResolver();
+            const index = new CallGraphIndex(undefined, resolver);
+            const first = await index.build({ root: dir });
+            assert.deepEqual(first.query.graph.get('a.py::main')!.calls, ['b.py::f']);
+            assert.deepEqual(counts, { extract: 3, against: 1, resolve: 3 });
 
-        await index.build({ root, maxFiles: 1 });
-        assert.equal(calls, 2);
+            put('a.py', 'from .c import f\n\ndef main():\n    f()\n');
+            const future = new Date(Date.now() + 5000);
+            fs.utimesSync(path.join(dir, 'a.py'), future, future);
+            const changed = await index.build({ root: dir });
+            assert.deepEqual(changed.query.graph.get('a.py::main')!.calls, ['c.py::f']);
+            assert.deepEqual(counts, { extract: 4, against: 1, resolve: 4 });
 
-        await index.build({ root });
-        assert.equal(calls, 3);
-        await index.build({ root });
-        assert.equal(calls, 3);
+            put('d.py', 'def g():\n    pass\n');
+            await index.build({ root: dir });
+            assert.deepEqual(counts, { extract: 5, against: 2, resolve: 8 });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
 

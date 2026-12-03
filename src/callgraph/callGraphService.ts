@@ -5,25 +5,40 @@
  */
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { FileScanner } from '../fileScanner';
+import { FileInfo, FileScanner } from '../fileScanner';
 import {
-    CallGraphBuild, CallGraphIndex, CancelledError, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES,
+    CallGraphBuild, CallGraphIndex, CancelledError, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES, ImportResolver,
 } from './callGraphIndex';
 import { EXTENSION_GRAMMAR } from './languages';
 import { SourceParser } from './sourceParser';
 
-/** Resolved imports from the file graph's scanner, so calls prefer functions in imported files. */
-async function resolveImports(root: string): Promise<ReadonlyMap<string, readonly string[]>> {
-    const scan = await new FileScanner(root).scan();
-    const out = new Map<string, readonly string[]>();
-    for (const [rel, info] of scan.files) {
-        out.set(rel, info.resolvedImports);
-    }
-    return out;
-}
+/** The file graph scanner's import rules, applied one file at a time (no workspace scan), so
+ *  calls prefer functions in imported files. */
+const scannerImports: ImportResolver = {
+    extract(rel, content) {
+        const scanner = new FileScanner('');
+        return scanner['extractImports'](content, scanner['getLanguage'](path.extname(rel).toLowerCase()));
+    },
+    against(files) {
+        const scanner = new FileScanner('');
+        scanner['buildFileMap']([...files]);
+        return (rel, specifiers) => {
+            const info: FileInfo = {
+                path: rel,
+                relativePath: rel,
+                language: scanner['getLanguage'](path.extname(rel).toLowerCase()),
+                imports: [...specifiers],
+                resolvedImports: [],
+                externalImports: [],
+            };
+            scanner['resolveImports'](info);
+            return info.resolvedImports;
+        };
+    },
+};
 
 export class CallGraphService implements vscode.Disposable {
-    private readonly index = new CallGraphIndex(new SourceParser(), resolveImports);
+    private readonly index = new CallGraphIndex(new SourceParser(), scannerImports);
     private readonly disposables: vscode.Disposable[] = [];
     private readonly changed = new vscode.EventEmitter<void>();
     /** Fires (debounced) when source files changed after a build. */

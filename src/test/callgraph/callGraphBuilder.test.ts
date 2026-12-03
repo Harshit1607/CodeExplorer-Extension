@@ -50,6 +50,29 @@ describe('buildCallGraph', () => {
         assert.deepEqual(graph.get('app/models.py::User.validate')!.calledBy, ['app/models.py::User.save']);
     });
 
+    it('keeps nested functions of same-named methods in different classes apart', async () => {
+        const graph = await graphOf({
+            'app/models.py': [
+                'class User:',
+                '    def save(self):',
+                '        def _do():',
+                '            audit()',
+                '        _do()',
+                'class Order:',
+                '    def save(self):',
+                '        def _do():',
+                '            notify()',
+                '        _do()',
+                'def audit():',
+                '    pass',
+                'def notify():',
+                '    pass',
+            ].join('\n'),
+        });
+        assert.deepEqual(callsOf(graph, 'app/models.py::User.save._do'), ['app/models.py::audit']);
+        assert.deepEqual(callsOf(graph, 'app/models.py::Order.save._do'), ['app/models.py::notify']);
+    });
+
     it('never resolves a call across language families', async () => {
         const graph = await graphOf({
             'server/api.py': 'def handler():\n    return format_name()\n',

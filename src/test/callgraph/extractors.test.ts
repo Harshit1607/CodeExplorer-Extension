@@ -51,7 +51,7 @@ describe('Python extraction', () => {
             'Repo': 'class',
             'Repo.save': 'method',
             'Repo.validate': 'method',
-            'validate.check': 'function',
+            'Repo.validate.check': 'function',
             'helper': 'function',
         });
     });
@@ -63,7 +63,7 @@ describe('Python extraction', () => {
             ['connect', null, false],
             ['join', null, true],
         ]);
-        assert.deepEqual(callsOf(parsed, 'validate.check'), [['helper', null, false]]);
+        assert.deepEqual(callsOf(parsed, 'Repo.validate.check'), [['helper', null, false]]);
         assert.deepEqual(callsOf(parsed, 'helper'), [['save', null, true], ['Repo', null, false]]);
     });
 

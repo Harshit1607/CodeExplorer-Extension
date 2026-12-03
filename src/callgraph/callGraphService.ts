@@ -84,13 +84,21 @@ export class CallGraphService implements vscode.Disposable {
     }
 
     /** The up-to-date call graph, building or refreshing it first when needed.
+     *  Rebuilds when `priorityFiles` are not in the current graph, so they get parsed first.
      *  Undefined when no folder is open or the build was cancelled. */
     async get(priorityFiles: readonly string[] = []): Promise<CallGraphBuild | undefined> {
         const root = this.workspaceRoot;
         if (!root) {
             return undefined;
         }
-        if (this.current && !this.dirty && this.currentRoot === root) {
+        const covers = (build: CallGraphBuild) => priorityFiles.every(f => build.files.has(f));
+        if (this.building) {
+            const joined = await this.building;
+            if (!joined || covers(joined)) {
+                return joined;
+            }
+        }
+        if (this.current && !this.dirty && this.currentRoot === root && covers(this.current)) {
             return this.current;
         }
         if (!this.building) {

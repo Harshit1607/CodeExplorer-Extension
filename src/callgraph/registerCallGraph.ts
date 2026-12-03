@@ -59,6 +59,9 @@ async function functionAtCursor(service: CallGraphService, explain: boolean): Pr
     if (!build) {
         return undefined;
     }
+    if (!build.files.has(rel)) {
+        return say('This file is left out of the call graph: it is in a skipped folder (such as build, out, vendor or target) or larger than the codeExplorer.callGraph.maxFileSizeKB setting.');
+    }
     const fn = build.query.functionAt(rel, editor.selection.active.line + 1);
     if (!fn) {
         // The graph is built from the files on disk.

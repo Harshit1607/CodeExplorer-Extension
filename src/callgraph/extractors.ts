@@ -123,7 +123,7 @@ abstract class Extractor {
             if (found) {
                 const [name, foundKind, parentOverride] = found;
                 let kind = foundKind;
-                const symParent = parentOverride !== null ? parentOverride : (cur ? cur.name : parent);
+                const symParent = parentOverride !== null ? parentOverride : (cur ? qualname(cur) : parent);
                 if (FUNCTION_KINDS.has(kind) && cur !== null && parentOverride === null) {
                     kind = 'function'; // nested function / closure-like definition
                 }

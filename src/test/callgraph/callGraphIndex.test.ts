@@ -63,6 +63,10 @@ describe('CallGraphIndex', () => {
         assert.equal(capped.stats.capped, true);
         assert.equal(capped.stats.parsedFiles, 1);
         assert.deepEqual([...capped.query.graph.keys()], ['tests/test_app.py::test_main']);
+        assert.deepEqual([...capped.files], ['tests/test_app.py']);
+
+        const ignored = await index.build({ root, maxFiles: 1, priorityFiles: ['build/out.js'] });
+        assert.equal(ignored.files.has('build/out.js'), false);
 
         const primaryFirst = await index.build({ root, maxFiles: 3 });
         assert.ok([...primaryFirst.query.graph.values()].every(n => n.category === 'primary'));
@@ -88,6 +92,26 @@ describe('CallGraphIndex', () => {
         } finally {
             fs.rmSync(path.join(root, 'src', 'other.py'));
         }
+    });
+
+    it('resolves imports again only when the parsed files changed', async () => {
+        let calls = 0;
+        const resolver = async () => {
+            calls++;
+            return new Map<string, string[]>();
+        };
+        const index = new CallGraphIndex(undefined, resolver);
+        await index.build({ root });
+        await index.build({ root });
+        assert.equal(calls, 1);
+
+        await index.build({ root, maxFiles: 1 });
+        assert.equal(calls, 2);
+
+        await index.build({ root });
+        assert.equal(calls, 3);
+        await index.build({ root });
+        assert.equal(calls, 3);
     });
 });
 

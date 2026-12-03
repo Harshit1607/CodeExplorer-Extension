@@ -12,9 +12,6 @@ import type { Language as TSLanguage, Parser as TSParser } from 'web-tree-sitter
 import { extractSymbols, ParsedSource, SyntaxNode } from './extractors';
 import { GRAMMAR_WASM, GrammarId, grammarFor } from './languages';
 
-/** Skip generated / amalgamated giants. */
-export const MAX_PARSE_BYTES = 1_500_000;
-
 /** Where `npm run compile` copies the grammar WASM files (next to the compiled code). */
 export function defaultGrammarDir(): string {
     return path.join(__dirname, '..', 'grammars');
@@ -81,10 +78,10 @@ export class SourceParser {
     }
 
     /** Symbols and call sites of `content`, or null when the file's language is unsupported,
-     *  its grammar failed to load, or it is too large. */
+     *  or its grammar failed to load. */
     async parse(filePath: string, content: string): Promise<ParsedSource | null> {
         const grammar = grammarFor(filePath);
-        if (!grammar || content.length > MAX_PARSE_BYTES) {
+        if (!grammar) {
             return null;
         }
         const parser = await this.parser(grammar);

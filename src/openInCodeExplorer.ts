@@ -32,7 +32,7 @@ export async function openInCodeExplorer(): Promise<void> {
             );
         }
         if (selection.kind === 'not-github') {
-            const listed = selection.remotes.map(r => `${r.name} (${r.url})`).join(', ');
+            const listed = selection.remotes.map(r => r.name).join(', ');
             throw new UserFacingError(
                 `CodeExplorer: "${folder.name}" has no GitHub remote. CodeExplorer only analyzes public github.com repositories. Remotes found: ${listed}`
             );

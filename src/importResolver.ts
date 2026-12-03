@@ -289,7 +289,6 @@ export class ImportResolver {
 
     // --------------------------------------------------------------- Python
     private buildPythonIndex(): void {
-        const isPackage = (dir: string) => this.paths.has(`${dir}/__init__.py`) || this.paths.has(`${dir}/__init__.pyi`);
         const projectDirs = new Set([
             ...this.configsNamed(n => n === 'pyproject.toml' || n === 'setup.cfg'),
             ...this.pathList.filter(p => posix.basename(p) === 'setup.py'),
@@ -302,19 +301,17 @@ export class ImportResolver {
             if (parts[parts.length - 1] === '__init__') {
                 parts.pop();
             }
-            // Only names importable from a sys.path-like dir: never starting inside a package, and
-            // single-segment only from the root, a src/ dir or a Python project dir.
+            // Keyed by the dotted path from each import root: the workspace root, a src/ dir or a Python project dir.
             for (let i = 0; i < parts.length; i++) {
-                const parent = parts.slice(0, i).join('/');
-                if (i > 0 && isPackage(parent)) {
-                    continue;
+                if (i === 0 || parts[i - 1] === 'src' || projectDirs.has(parts.slice(0, i).join('/'))) {
+                    pushTo(this.pyModules, parts.slice(i).join('.'), p);
                 }
-                if (i > 0 && i === parts.length - 1 && parts[i - 1] !== 'src' && !projectDirs.has(parent)) {
-                    continue;
-                }
-                pushTo(this.pyModules, parts.slice(i).join('.'), p);
             }
         }
+    }
+
+    private isPyPackage(dir: string): boolean {
+        return this.paths.has(`${dir}/__init__.py`) || this.paths.has(`${dir}/__init__.pyi`);
     }
 
     private pyPackageFile(dirParts: string[]): string | undefined {
@@ -343,8 +340,12 @@ export class ImportResolver {
             const f = this.pyPackageFile([...base, ...rest]);
             return f ? [f] : null;
         }
-        // absolute: prefer `pkg.submodule` for `from pkg import submodule`
-        const lookup = (dotted: string) => closest(this.pyModules.get(dotted) ?? [], filePath);
+        // absolute: prefer `pkg.submodule` for `from pkg import submodule`; a script's own
+        // (non-package) directory is on sys.path ahead of the import roots
+        const dir = posix.dirname(filePath) === '.' ? '' : posix.dirname(filePath);
+        const scriptDir = dir && !this.isPyPackage(dir) ? dir.split('/') : undefined;
+        const lookup = (dotted: string) => (scriptDir && this.pyPackageFile([...scriptDir, ...dotted.split('.')]))
+            || closest(this.pyModules.get(dotted) ?? [], filePath);
         const out = found(names.map(n => lookup(`${module}.${n}`)));
         if (out.length) {
             return out;

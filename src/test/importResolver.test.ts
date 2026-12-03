@@ -125,10 +125,23 @@ describe('resolution: Python', () => {
             'pkg/__init__.py': '',
             'pkg/typing.py': '',
             'app/logging.py': '',
-            'main.py': 'import json\nimport logging\nfrom typing import List\nfrom myproj.utils import json as pjson\n',
+            'tests/json/decoder.py': '',
+            'main.py': 'import json\nimport json.decoder\nimport logging\nfrom typing import List\nfrom myproj.utils import json as pjson\n',
+            'myproj/utils/codec.py': 'import json\n',
         });
         assert.deepEqual(deps(r, 'main.py'), ['myproj/utils/json.py']);
-        assert.deepEqual(externals(r, 'main.py'), ['json', 'logging', 'typing']);
+        assert.deepEqual(externals(r, 'main.py'), ['json', 'json.decoder', 'logging', 'typing']);
+        assert.deepEqual(externals(r, 'myproj/utils/codec.py'), ['json']);
+    });
+
+    it('resolves imports of sibling modules from a flat script directory', async () => {
+        const r = await scan({
+            'backend/requirements.txt': 'flask\n',
+            'backend/app.py': 'from models import User\nimport config\n',
+            'backend/models.py': 'class User: pass\n',
+            'backend/config.py': '',
+        });
+        assert.deepEqual(deps(r, 'backend/app.py'), ['backend/config.py', 'backend/models.py']);
     });
 
     it('resolves namespace packages, src/ modules and modules beside a Python project file', async () => {

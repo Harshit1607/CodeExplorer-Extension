@@ -144,6 +144,19 @@ describe('resolution: Python', () => {
         assert.deepEqual(deps(r, 'backend/app.py'), ['backend/config.py', 'backend/models.py']);
     });
 
+    it('resolves sibling packages from inside a package of an app with no packaging file', async () => {
+        const r = await scan({
+            'backend/manage.py': '',
+            'backend/requirements.txt': 'django\n',
+            'backend/accounts/__init__.py': '',
+            'backend/accounts/models.py': 'class Profile: pass\n',
+            'backend/polls/__init__.py': '',
+            'backend/polls/views.py': 'from accounts.models import Profile\n',
+        });
+        assert.deepEqual(deps(r, 'backend/polls/views.py'), ['backend/accounts/models.py']);
+        assert.deepEqual(externals(r, 'backend/polls/views.py'), []);
+    });
+
     it('resolves namespace packages, src/ modules and modules beside a Python project file', async () => {
         const r = await scan({
             'ns/sub/mod.py': '',

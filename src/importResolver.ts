@@ -340,10 +340,13 @@ export class ImportResolver {
             const f = this.pyPackageFile([...base, ...rest]);
             return f ? [f] : null;
         }
-        // absolute: prefer `pkg.submodule` for `from pkg import submodule`; a script's own
-        // (non-package) directory is on sys.path ahead of the import roots
-        const dir = posix.dirname(filePath) === '.' ? '' : posix.dirname(filePath);
-        const scriptDir = dir && !this.isPyPackage(dir) ? dir.split('/') : undefined;
+        // absolute: prefer `pkg.submodule` for `from pkg import submodule`; the directory above the
+        // importer's outermost package (its script dir) is on sys.path ahead of the import roots
+        let dir = posix.dirname(filePath) === '.' ? '' : posix.dirname(filePath);
+        while (dir && this.isPyPackage(dir)) {
+            dir = posix.dirname(dir) === '.' ? '' : posix.dirname(dir);
+        }
+        const scriptDir = dir ? dir.split('/') : undefined;
         const lookup = (dotted: string) => (scriptDir && this.pyPackageFile([...scriptDir, ...dotted.split('.')]))
             || closest(this.pyModules.get(dotted) ?? [], filePath);
         const out = found(names.map(n => lookup(`${module}.${n}`)));

@@ -75,6 +75,34 @@ describe('buildCallGraph', () => {
         assert.deepEqual(callsOf(graph, 'app/models.py::Order.save._do'), ['app/models.py::notify']);
     });
 
+    it('resolves self / this calls in closures inside methods to the enclosing class', async () => {
+        const graph = await graphOf({
+            'src/models.ts': [
+                'class User {',
+                '    save() { const done = () => this.validate(); done(); }',
+                '    validate() {}',
+                '}',
+                'class Order {',
+                '    validate() {}',
+                '}',
+            ].join('\n'),
+            'app/models.py': [
+                'class User:',
+                '    def save(self):',
+                '        def _do():',
+                '            self.validate()',
+                '        _do()',
+                '    def validate(self):',
+                '        pass',
+                'class Order:',
+                '    def validate(self):',
+                '        pass',
+            ].join('\n'),
+        });
+        assert.deepEqual(callsOf(graph, 'src/models.ts::User.save.done'), ['src/models.ts::User.validate']);
+        assert.deepEqual(callsOf(graph, 'app/models.py::User.save._do'), ['app/models.py::User.validate']);
+    });
+
     it('never resolves a call across language families', async () => {
         const graph = await graphOf({
             'server/api.py': 'def handler():\n    return format_name()\n',

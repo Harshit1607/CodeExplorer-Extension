@@ -267,7 +267,13 @@ export function buildCallGraph(
             if (!caller) {
                 continue;
             }
-            const callerClass = sym.kind === 'method' ? sym.parent : null;
+            // The class of the caller, or of the method a nested function / closure sits in
+            let callerClass: string | null = null;
+            for (let id: string | null = callerId; id !== null && callerClass === null;) {
+                callerClass = ownerOf(id);
+                const parent = parentOf(id);
+                id = parent ? `${file}::${parent}` : null;
+            }
             const seen = new Set(caller.calls);
             for (const call of sym.calls) {
                 if (!names.has(call.name)) {

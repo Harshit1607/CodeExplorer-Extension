@@ -46,8 +46,24 @@
         "title": "Open Full Graph View",
         "category": "Codebase Explorer",
         "icon": "$(layout-centered)"
+      },
+      {
+        "command": "codeExplorer.openInCodeExplorer",
+        "title": "Open in CodeExplorer",
+        "category": "CodeExplorer",
+        "icon": "$(link-external)"
       }
     ],
+    "configuration": {
+      "title": "CodeExplorer",
+      "properties": {
+        "codeExplorer.webAppUrl": {
+          "type": "string",
+          "default": "https://code-explorer-rouge.vercel.app",
+          "markdownDescription": "Base URL of the CodeExplorer web app opened by **CodeExplorer: Open in CodeExplorer**."
+        }
+      }
+    },
     "menus": {
       "view/title": [
         {
@@ -59,6 +75,11 @@
           "command": "codeExplorer.openFullGraph",
           "when": "view == codeExplorer.fileGraphView",
           "group": "navigation@2"
+        },
+        {
+          "command": "codeExplorer.openInCodeExplorer",
+          "when": "view == codeExplorer.fileGraphView",
+          "group": "navigation@3"
         }
       ],
       "explorer/context": [
@@ -73,7 +94,8 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts"
+    "lint": "eslint src --ext ts",
+    "test": "npm run compile && node --test out/test/*.test.js"
   },
   "devDependencies": {
     "@types/vscode": "^1.85.0",

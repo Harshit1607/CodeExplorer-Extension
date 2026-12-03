@@ -116,6 +116,31 @@ describe('resolution: Python', () => {
         assert.deepEqual(externals(r, 'src/myapp/services/billing.py'), ['requests']);
         assert.deepEqual(deps(r, 'tests/test_billing.py'), ['src/myapp/services/billing.py']);
     });
+
+    it('keeps standard-library imports external when a nested project module shares their name', async () => {
+        const r = await scan({
+            'myproj/__init__.py': '',
+            'myproj/utils/__init__.py': '',
+            'myproj/utils/json.py': '',
+            'pkg/__init__.py': '',
+            'pkg/typing.py': '',
+            'app/logging.py': '',
+            'main.py': 'import json\nimport logging\nfrom typing import List\nfrom myproj.utils import json as pjson\n',
+        });
+        assert.deepEqual(deps(r, 'main.py'), ['myproj/utils/json.py']);
+        assert.deepEqual(externals(r, 'main.py'), ['json', 'logging', 'typing']);
+    });
+
+    it('resolves namespace packages, src/ modules and modules beside a Python project file', async () => {
+        const r = await scan({
+            'ns/sub/mod.py': '',
+            'src/helpers.py': '',
+            'backend/pyproject.toml': '[project]\nname = "backend"\n',
+            'backend/config.py': '',
+            'backend/app/main.py': 'import config\nimport helpers\nimport ns.sub.mod\n',
+        });
+        assert.deepEqual(deps(r, 'backend/app/main.py'), ['backend/config.py', 'ns/sub/mod.py', 'src/helpers.py']);
+    });
 });
 
 describe('resolution: Java and Kotlin', () => {
@@ -139,6 +164,21 @@ public class Service { Order order; Helper helper; }`,
         ]);
         assert.deepEqual(externals(r, 'src/main/java/com/acme/app/Service.java'), ['java.util.List']);
         assert.deepEqual(deps(r, 'src/main/java/com/acme/model/Order.java'), ['src/main/java/com/acme/model/User.java']);
+    });
+
+    it('does not link files in one package through names each declares itself', async () => {
+        const r = await scan({
+            'app/src/main/java/com/acme/ui/FooAdapter.java': 'package com.acme.ui;\npublic class FooAdapter { static class ViewHolder {} ViewHolder h; }',
+            'app/src/main/java/com/acme/ui/BarAdapter.java': 'package com.acme.ui;\npublic class BarAdapter { static class ViewHolder {} ViewHolder h; }',
+            'scripts/a.kt': 'package tools\nfun main() {}',
+            'scripts/b.kt': 'package tools\nfun main() {}',
+            'cmd/file_unix.go': 'package cmd\nfunc openFile() {}\nfunc run() { openFile() }',
+            'cmd/file_windows.go': 'package cmd\nfunc openFile() {}\nfunc run2() { openFile() }',
+        });
+        assert.deepEqual(deps(r, 'app/src/main/java/com/acme/ui/FooAdapter.java'), []);
+        assert.deepEqual(deps(r, 'app/src/main/java/com/acme/ui/BarAdapter.java'), []);
+        assert.deepEqual(deps(r, 'scripts/a.kt'), []);
+        assert.deepEqual(deps(r, 'cmd/file_unix.go'), []);
     });
 
     it('lets Kotlin and Java import each other, including top-level functions', async () => {

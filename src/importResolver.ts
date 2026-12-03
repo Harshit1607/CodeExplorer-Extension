@@ -6,7 +6,7 @@
  *   JS / TS     relative paths with extension probing (incl. TS ESM `./x.js` -> `x.ts`), index files,
  *               tsconfig/jsconfig `baseUrl` + `paths` (following `extends`), workspace packages
  *               (package.json `workspaces`, pnpm-workspace.yaml, lerna.json)
- *   Python      dotted modules (src-layout aware, longest-suffix matching), relative imports with
+ *   Python      dotted modules by their importable names (src/ and project-dir aware), relative imports with
  *               levels (`from ..core import X`), submodule imports (`from pkg import mod`)
  *   Java/Kotlin fully-qualified names via each file's `package`, static & wildcard imports, plus
  *               same-package references (no import needed); Java and Kotlin share one index
@@ -47,7 +47,7 @@ export function isConfigFile(name: string): boolean {
 
 const CONFIG_NAMES = new Set([
     'tsconfig.json', 'jsconfig.json', 'package.json', 'pnpm-workspace.yaml', 'lerna.json',
-    'Cargo.toml', 'go.mod', 'composer.json',
+    'Cargo.toml', 'go.mod', 'composer.json', 'pyproject.toml', 'setup.cfg',
 ]);
 
 const JS_RESOLVE_EXTS = ['', '.ts', '.tsx', '.d.ts', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.vue', '.svelte'];
@@ -197,8 +197,9 @@ export class ImportResolver {
         this.phpPathsLower = this.pathList.filter(p => p.endsWith('.php')).map(p => [p.toLowerCase(), p]);
         this.rubyPaths = this.pathList.filter(p => p.endsWith('.rb'));
         for (const [p, f] of files) {
-            this.refSets.set(p, new Set(f.parsed.refs));
-            this.declaredSets.set(p, new Set(f.parsed.declared));
+            const declared = new Set(f.parsed.declared);
+            this.declaredSets.set(p, declared);
+            this.refSets.set(p, new Set(f.parsed.refs.filter(r => !declared.has(r))));
         }
         this.buildPythonIndex();
         this.buildJsConfig();
@@ -288,6 +289,11 @@ export class ImportResolver {
 
     // --------------------------------------------------------------- Python
     private buildPythonIndex(): void {
+        const isPackage = (dir: string) => this.paths.has(`${dir}/__init__.py`) || this.paths.has(`${dir}/__init__.pyi`);
+        const projectDirs = new Set([
+            ...this.configsNamed(n => n === 'pyproject.toml' || n === 'setup.cfg'),
+            ...this.pathList.filter(p => posix.basename(p) === 'setup.py'),
+        ].map(p => (posix.dirname(p) === '.' ? '' : posix.dirname(p))));
         for (const [p, f] of this.files) {
             if (f.language !== 'python') {
                 continue;
@@ -296,7 +302,16 @@ export class ImportResolver {
             if (parts[parts.length - 1] === '__init__') {
                 parts.pop();
             }
+            // Only names importable from a sys.path-like dir: never starting inside a package, and
+            // single-segment only from the root, a src/ dir or a Python project dir.
             for (let i = 0; i < parts.length; i++) {
+                const parent = parts.slice(0, i).join('/');
+                if (i > 0 && isPackage(parent)) {
+                    continue;
+                }
+                if (i > 0 && i === parts.length - 1 && parts[i - 1] !== 'src' && !projectDirs.has(parent)) {
+                    continue;
+                }
                 pushTo(this.pyModules, parts.slice(i).join('.'), p);
             }
         }

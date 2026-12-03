@@ -21,7 +21,7 @@
     const UNKNOWN_LANGUAGE = { short: '', name: 'Unknown', color: '#6b7280' };
     const languageOf = (d) => LANGUAGES[d.language] || UNKNOWN_LANGUAGE;
     const nodeRadius = (d) => {
-        if (d.type === 'active') return 16;
+        if (d.type === 'active') return 14;
         if (d.type === 'indirect') return 8;
         return 12;
     };

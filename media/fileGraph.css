@@ -76,23 +76,23 @@ body {
     filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.5));
 }
 
-.node.active circle {
+.node.active .node-body {
     fill: var(--primary-blue);
     stroke: #60a5fa;
     r: 14;
 }
 
-.node.import circle {
+.node.import .node-body {
     fill: var(--primary-green);
     stroke: #4ade80;
 }
 
-.node.importedBy circle {
+.node.importedBy .node-body {
     fill: var(--primary-orange);
     stroke: #fbbf24;
 }
 
-.node.indirect circle {
+.node.indirect .node-body {
     fill: #4b5563;
     stroke: #6b7280;
 }
@@ -104,6 +104,26 @@ body {
 
 .node.dimmed circle {
     opacity: 0.15;
+}
+
+.node .lang-ring {
+    fill: none;
+    stroke-width: 2px;
+    stroke-opacity: 0.9;
+    pointer-events: none;
+}
+
+.node:hover .lang-ring,
+.node.highlighted .lang-ring {
+    stroke-width: 2px;
+    filter: none;
+}
+
+.node text.lang-badge {
+    font-weight: 700;
+    fill: #fff;
+    stroke: none;
+    letter-spacing: -0.2px;
 }
 
 .node text {
@@ -209,4 +229,18 @@ body {
 .legend-color.import { background: var(--primary-green); }
 .legend-color.importedBy { background: var(--primary-orange); }
 .legend-color.indirect { background: var(--primary-gray); }
+
+.legend-languages:not(:empty) {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.legend-ring {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid;
+    margin-right: 8px;
+}
 

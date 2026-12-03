@@ -173,7 +173,7 @@ export function buildCallGraph(
 
     const resolve = (
         name: string, qualifier: string | null, isMember: boolean, currentFile: string,
-        callerClass: string | null, resolvedDeps: ReadonlySet<string>,
+        callerQual: string, callerClass: string | null, resolvedDeps: ReadonlySet<string>,
     ): string[] => {
         const family = familyOf(currentFile);
         let candidates = registry.get(`${family}\u0000${name}`) ?? [];
@@ -213,6 +213,14 @@ export function buildCallGraph(
                 return preferred.length > 0 ? preferred : byModule.slice(0, 3);
             }
         } else if (!isMember) {
+            // inner(): a nested function of the caller or of an enclosing function
+            const scoped = sameFile.filter(c => {
+                const p = parentOf(c);
+                return ownerOf(c) === null && p !== null && (callerQual === p || callerQual.startsWith(`${p}.`));
+            });
+            if (scoped.length > 0) {
+                return scoped;
+            }
             if (BARE_CALLS_SKIP_METHODS.has(family)) {
                 // `open_session()` is never `SomeClass.open_session` (constructors aside)
                 const bareOk = (c: string) => ownerOf(c) === null || ownerOf(c) === name;
@@ -265,7 +273,7 @@ export function buildCallGraph(
                 if (!names.has(call.name)) {
                     continue;
                 }
-                for (const target of resolve(call.name, call.qualifier, call.isMember, file, callerClass, resolvedDeps)) {
+                for (const target of resolve(call.name, call.qualifier, call.isMember, file, qualname(sym), callerClass, resolvedDeps)) {
                     if (target !== callerId && !seen.has(target)) {
                         seen.add(target);
                         caller.calls.push(target);

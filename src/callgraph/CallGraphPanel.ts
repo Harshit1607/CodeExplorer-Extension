@@ -134,7 +134,7 @@ export class CallGraphPanel {
         this.post({ type: 'scanning' });
         let build;
         try {
-            build = await this.service.get();
+            build = await this.getBuild();
         } catch (err) {
             console.error('Codebase Explorer: call graph build failed:', err);
             this.post({ type: 'error', message: 'Failed to build the call graph' });
@@ -164,8 +164,14 @@ export class CallGraphPanel {
         });
     }
 
+    /** The call graph, keeping the seed's file in it. */
+    private getBuild() {
+        const seed = this.state.seed;
+        return this.service.get(seed ? [seed.slice(0, seed.indexOf('::'))] : []);
+    }
+
     private async search(text: string): Promise<void> {
-        const build = await this.service.get();
+        const build = await this.getBuild();
         if (!build) {
             return;
         }
@@ -174,7 +180,7 @@ export class CallGraphPanel {
     }
 
     private async openSource(id: string): Promise<void> {
-        const build = await this.service.get();
+        const build = await this.getBuild();
         const node = build?.query.graph.get(id);
         const root = this.service.workspaceRoot;
         if (!node || !root) {

@@ -70,6 +70,8 @@ describe('buildCallGraph', () => {
             ].join('\n'),
         });
         assert.deepEqual(callsOf(graph, 'app/models.py::User.save._do'), ['app/models.py::audit']);
+        assert.deepEqual(callsOf(graph, 'app/models.py::User.save'), ['app/models.py::User.save._do']);
+        assert.deepEqual(callsOf(graph, 'app/models.py::Order.save'), ['app/models.py::Order.save._do']);
         assert.deepEqual(callsOf(graph, 'app/models.py::Order.save._do'), ['app/models.py::notify']);
     });
 

@@ -1,7 +1,7 @@
 {
   "name": "codebase-explorer",
   "displayName": "Codebase Explorer",
-  "description": "Visualize file dependencies and structure as an interactive graph",
+  "description": "Visualize file dependencies and function call graphs as interactive graphs",
   "version": "0.2.0",
   "publisher": "HarshitBareja",
   "repository": {
@@ -46,6 +46,22 @@
         "title": "Open Full Graph View",
         "category": "Codebase Explorer",
         "icon": "$(layout-centered)"
+      },
+      {
+        "command": "codeExplorer.showCallGraph",
+        "title": "Show Call Graph",
+        "category": "Codebase Explorer",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "codeExplorer.showCallGraphAtCursor",
+        "title": "Show Call Graph for Function at Cursor",
+        "category": "Codebase Explorer"
+      },
+      {
+        "command": "codeExplorer.refreshCallGraph",
+        "title": "Refresh Call Graph",
+        "category": "Codebase Explorer"
       }
     ],
     "menus": {
@@ -59,6 +75,11 @@
           "command": "codeExplorer.openFullGraph",
           "when": "view == codeExplorer.fileGraphView",
           "group": "navigation@2"
+        },
+        {
+          "command": "codeExplorer.showCallGraph",
+          "when": "view == codeExplorer.fileGraphView",
+          "group": "navigation@3"
         }
       ],
       "explorer/context": [
@@ -66,18 +87,58 @@
           "command": "codeExplorer.showInGraph",
           "group": "7_navigation"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "codeExplorer.showCallGraphAtCursor",
+          "when": "resourceExtname =~ /\\.(py|pyi|js|jsx|mjs|cjs|ts|mts|cts|tsx|java|rs|c|h|cc|cpp|cxx|hpp|hh|hxx|ipp)$/",
+          "group": "navigation@90"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "codeExplorer.showCallGraphAtCursor",
+          "when": "editorIsOpen"
+        }
       ]
+    },
+    "configuration": {
+      "title": "Codebase Explorer",
+      "properties": {
+        "codeExplorer.callGraph.maxFiles": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 1,
+          "description": "Most source files parsed for the call graph. Files you open the graph from are parsed first, then product code before tests, examples and docs."
+        },
+        "codeExplorer.callGraph.maxFileSizeKB": {
+          "type": "number",
+          "default": 1024,
+          "minimum": 1,
+          "description": "Source files larger than this (in KB) are left out of the call graph."
+        }
+      }
     }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts"
+    "compile": "tsc -p ./ && node scripts/copy-grammars.js",
+    "watch": "node scripts/copy-grammars.js && tsc -watch -p ./",
+    "lint": "eslint src --ext ts",
+    "test": "npm run compile && node scripts/run-tests.js"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
     "@types/node": "^20.x",
+    "@types/vscode": "^1.85.0",
+    "tree-sitter-cpp": "0.23.4",
+    "tree-sitter-java": "0.23.5",
+    "tree-sitter-javascript": "0.25.0",
+    "tree-sitter-python": "0.25.0",
+    "tree-sitter-rust": "0.24.0",
+    "tree-sitter-typescript": "0.23.2",
     "typescript": "^5.3.0"
+  },
+  "dependencies": {
+    "web-tree-sitter": "0.25.10"
   }
 }

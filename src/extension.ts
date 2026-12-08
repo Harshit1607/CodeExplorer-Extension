@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { FileGraphViewProvider } from './FileGraphViewProvider';
 import { FileGraphPanel } from './FileGraphPanel';
 import { OPEN_IN_CODEEXPLORER_COMMAND, openInCodeExplorer } from './openInCodeExplorer';
+import { registerCallGraph } from './callgraph/registerCallGraph';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Codebase Explorer extension is now active');
@@ -60,6 +61,8 @@ export function activate(context: vscode.ExtensionContext) {
             }
         })
     );
+
+    registerCallGraph(context);
 }
 
 export function deactivate() {}

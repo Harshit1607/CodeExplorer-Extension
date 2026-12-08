@@ -4,10 +4,15 @@
 .github/**
 .gitignore
 src/**
+scripts/**
 out/test/**
 tsconfig.json
 **/*.ts
 **/*.map
 node_modules/**
 package-lock.json
-out/test/**
+# The call graph's tree-sitter runtime (its grammars are copied into out/grammars at compile time)
+!node_modules/web-tree-sitter/package.json
+!node_modules/web-tree-sitter/tree-sitter.cjs
+!node_modules/web-tree-sitter/tree-sitter.wasm
+!node_modules/web-tree-sitter/LICENSE

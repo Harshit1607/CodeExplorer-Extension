@@ -4,7 +4,7 @@ import { ImportRef, ParsedSource, parseSource } from './importExtractor';
 import { ImportResolver, ResolverFile, isConfigFile } from './importResolver';
 import { Language, languageForPath } from './languages';
 
-const IGNORE_DIRS = new Set([
+export const IGNORE_DIRS: ReadonlySet<string> = new Set([
     'node_modules', '.git', 'dist', 'build', 'out',
     '.next', 'coverage', '__pycache__', '.venv', 'venv',
     '.idea', '.vscode', 'vendor', 'target',

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { FileGraphViewProvider } from './FileGraphViewProvider';
 import { FileGraphPanel } from './FileGraphPanel';
+import { OPEN_IN_CODEEXPLORER_COMMAND, openInCodeExplorer } from './openInCodeExplorer';
 import { registerCallGraph } from './callgraph/registerCallGraph';
 
 export function activate(context: vscode.ExtensionContext) {
@@ -47,6 +48,10 @@ export function activate(context: vscode.ExtensionContext) {
                 vscode.commands.executeCommand('codeExplorer.fileGraphView.focus');
             }
         })
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand(OPEN_IN_CODEEXPLORER_COMMAND, openInCodeExplorer)
     );
 
     context.subscriptions.push(

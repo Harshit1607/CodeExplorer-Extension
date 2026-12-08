@@ -2,7 +2,7 @@
   "name": "codebase-explorer",
   "displayName": "Codebase Explorer",
   "description": "Visualize file dependencies and function call graphs as interactive graphs",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "HarshitBareja",
   "repository": {
     "type": "git",
@@ -48,6 +48,12 @@
         "icon": "$(layout-centered)"
       },
       {
+        "command": "codeExplorer.openInCodeExplorer",
+        "title": "Open in CodeExplorer",
+        "category": "CodeExplorer",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "codeExplorer.showCallGraph",
         "title": "Show Call Graph",
         "category": "Codebase Explorer",
@@ -64,6 +70,28 @@
         "category": "Codebase Explorer"
       }
     ],
+    "configuration": {
+      "title": "CodeExplorer",
+      "properties": {
+        "codeExplorer.webAppUrl": {
+          "type": "string",
+          "default": "https://code-explorer-rouge.vercel.app",
+          "markdownDescription": "Base URL of the CodeExplorer web app opened by **CodeExplorer: Open in CodeExplorer**."
+        },
+        "codeExplorer.callGraph.maxFiles": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 1,
+          "description": "Most source files parsed for the call graph. Files you open the graph from are parsed first, then product code before tests, examples and docs."
+        },
+        "codeExplorer.callGraph.maxFileSizeKB": {
+          "type": "number",
+          "default": 1024,
+          "minimum": 1,
+          "description": "Source files larger than this (in KB) are left out of the call graph."
+        }
+      }
+    },
     "menus": {
       "view/title": [
         {
@@ -80,6 +108,11 @@
           "command": "codeExplorer.showCallGraph",
           "when": "view == codeExplorer.fileGraphView",
           "group": "navigation@3"
+        },
+        {
+          "command": "codeExplorer.openInCodeExplorer",
+          "when": "view == codeExplorer.fileGraphView",
+          "group": "navigation@4"
         }
       ],
       "explorer/context": [
@@ -101,23 +134,6 @@
           "when": "editorIsOpen"
         }
       ]
-    },
-    "configuration": {
-      "title": "Codebase Explorer",
-      "properties": {
-        "codeExplorer.callGraph.maxFiles": {
-          "type": "number",
-          "default": 5000,
-          "minimum": 1,
-          "description": "Most source files parsed for the call graph. Files you open the graph from are parsed first, then product code before tests, examples and docs."
-        },
-        "codeExplorer.callGraph.maxFileSizeKB": {
-          "type": "number",
-          "default": 1024,
-          "minimum": 1,
-          "description": "Source files larger than this (in KB) are left out of the call graph."
-        }
-      }
     }
   },
   "scripts": {

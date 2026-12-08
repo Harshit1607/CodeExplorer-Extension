@@ -1,6 +1,31 @@
 (function () {
     const vscode = acquireVsCodeApi();
 
+    // Short badge, display name and ring colour for every language the scanner reports.
+    const LANGUAGES = {
+        typescript: { short: 'TS', name: 'TypeScript', color: '#3178c6' },
+        javascript: { short: 'JS', name: 'JavaScript', color: '#f1e05a' },
+        vue: { short: 'VUE', name: 'Vue', color: '#41b883' },
+        svelte: { short: 'SV', name: 'Svelte', color: '#ff3e00' },
+        python: { short: 'PY', name: 'Python', color: '#3572a5' },
+        java: { short: 'JAVA', name: 'Java', color: '#b07219' },
+        kotlin: { short: 'KT', name: 'Kotlin', color: '#a97bff' },
+        go: { short: 'GO', name: 'Go', color: '#00add8' },
+        rust: { short: 'RS', name: 'Rust', color: '#dea584' },
+        c: { short: 'C', name: 'C', color: '#a8b9cc' },
+        cpp: { short: 'C++', name: 'C/C++', color: '#f34b7d' },
+        csharp: { short: 'C#', name: 'C#', color: '#178600' },
+        php: { short: 'PHP', name: 'PHP', color: '#777bb4' },
+        ruby: { short: 'RB', name: 'Ruby', color: '#cc342d' }
+    };
+    const UNKNOWN_LANGUAGE = { short: '', name: 'Unknown', color: '#6b7280' };
+    const languageOf = (d) => LANGUAGES[d.language] || UNKNOWN_LANGUAGE;
+    const nodeRadius = (d) => {
+        if (d.type === 'active') return 14;
+        if (d.type === 'indirect') return 8;
+        return 12;
+    };
+
     let simulation = null;
     let svg = null;
     let zoomContent = null;
@@ -61,6 +86,7 @@
             div.append('div').attr('class', `legend-color ${item.color}`);
             div.append('span').text(item.label);
         });
+        legend.append('div').attr('class', 'legend-languages');
 
         vscode.postMessage({ type: 'ready' });
     }
@@ -81,6 +107,7 @@
         svg.attr('viewBox', [0, 0, width, height]);
 
         zoomContent.selectAll('*').remove();
+        updateLanguageLegend(data.nodes || []);
 
         if (!data.nodes || data.nodes.length === 0) {
             updateStatus('No connections found');
@@ -126,14 +153,25 @@
                 .on('drag', dragged)
                 .on('end', dragended));
 
+        // Outer ring in the language colour; the fill keeps encoding the node's relationship.
         node.append('circle')
-            .attr('r', d => {
-                if (d.type === 'active') return 16;
-                if (d.type === 'indirect') return 8;
-                return 12;
-            });
+            .attr('class', 'lang-ring')
+            .attr('r', d => nodeRadius(d) + 3)
+            .attr('stroke', d => languageOf(d).color);
+
+        node.append('circle')
+            .attr('class', 'node-body')
+            .attr('r', nodeRadius);
+
+        node.filter(d => d.type !== 'indirect' && languageOf(d).short)
+            .append('text')
+            .attr('class', 'lang-badge')
+            .attr('dy', '0.35em')
+            .style('font-size', d => (languageOf(d).short.length > 2 ? 6 : 8) + 'px')
+            .text(d => languageOf(d).short);
 
         node.append('text')
+            .attr('class', 'node-label')
             .attr('dy', 30)
             .text(d => d.label.length > 25 ? d.label.substring(0, 22) + '...' : d.label);
 
@@ -233,13 +271,29 @@
             <strong>${d.label}</strong>
             <div style="color: #9ca3af; font-size: 10px; margin-bottom: 4px;">${d.fullPath}</div>
             <div style="display: flex; gap: 8px; margin-top: 6px;">
-                <span style="background: rgba(59, 130, 246, 0.2); color: #60a5fa; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${d.language}</span>
+                <span style="background: rgba(59, 130, 246, 0.2); color: ${languageOf(d).color}; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${languageOf(d).name}</span>
                 <span style="background: rgba(255, 255, 255, 0.1); color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 10px;">${d.type.toUpperCase()}</span>
             </div>
         `;
         tooltip.style.left = (event.pageX + 15) + 'px';
         tooltip.style.top = (event.pageY - 15) + 'px';
         tooltip.classList.add('visible');
+    }
+
+    function updateLanguageLegend(nodes) {
+        const container = d3.select('.legend-languages');
+        container.selectAll('*').remove();
+        const present = Array.from(new Set(nodes.map(n => n.language)))
+            .filter(lang => LANGUAGES[lang])
+            .sort((a, b) => LANGUAGES[a].name.localeCompare(LANGUAGES[b].name));
+        if (present.length < 2) {
+            return; // a single language needs no key
+        }
+        present.forEach(lang => {
+            const div = container.append('div').attr('class', 'legend-item');
+            div.append('div').attr('class', 'legend-ring').style('border-color', LANGUAGES[lang].color);
+            div.append('span').text(LANGUAGES[lang].name);
+        });
     }
 
     function hideTooltip() {

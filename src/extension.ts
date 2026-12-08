@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { FileGraphViewProvider } from './FileGraphViewProvider';
 import { FileGraphPanel } from './FileGraphPanel';
+import { OPEN_IN_CODEEXPLORER_COMMAND, openInCodeExplorer } from './openInCodeExplorer';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Codebase Explorer extension is now active');
@@ -46,6 +47,10 @@ export function activate(context: vscode.ExtensionContext) {
                 vscode.commands.executeCommand('codeExplorer.fileGraphView.focus');
             }
         })
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand(OPEN_IN_CODEEXPLORER_COMMAND, openInCodeExplorer)
     );
 
     context.subscriptions.push(

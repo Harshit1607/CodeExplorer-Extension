@@ -5,40 +5,15 @@
  */
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { FileInfo, FileScanner } from '../fileScanner';
 import {
-    CallGraphBuild, CallGraphIndex, CancelledError, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES, ImportResolver,
+    CallGraphBuild, CallGraphIndex, CancelledError, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES,
 } from './callGraphIndex';
+import { fileGraphImports } from './fileGraphImports';
 import { EXTENSION_GRAMMAR } from './languages';
 import { SourceParser } from './sourceParser';
 
-/** The file graph scanner's import rules, applied one file at a time (no workspace scan), so
- *  calls prefer functions in imported files. */
-const scannerImports: ImportResolver = {
-    extract(rel, content) {
-        const scanner = new FileScanner('');
-        return scanner['extractImports'](content, scanner['getLanguage'](path.extname(rel).toLowerCase()));
-    },
-    against(files) {
-        const scanner = new FileScanner('');
-        scanner['buildFileMap']([...files]);
-        return (rel, specifiers) => {
-            const info: FileInfo = {
-                path: rel,
-                relativePath: rel,
-                language: scanner['getLanguage'](path.extname(rel).toLowerCase()),
-                imports: [...specifiers],
-                resolvedImports: [],
-                externalImports: [],
-            };
-            scanner['resolveImports'](info);
-            return info.resolvedImports;
-        };
-    },
-};
-
 export class CallGraphService implements vscode.Disposable {
-    private readonly index = new CallGraphIndex(new SourceParser(), scannerImports);
+    private readonly index = new CallGraphIndex(new SourceParser(), fileGraphImports);
     private readonly disposables: vscode.Disposable[] = [];
     private readonly changed = new vscode.EventEmitter<void>();
     /** Fires (debounced) when source files changed after a build. */

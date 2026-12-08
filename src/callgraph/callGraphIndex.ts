@@ -5,24 +5,18 @@
  * Cost is bounded on large workspaces: the same directories the file graph skips are skipped,
  * at most `maxFiles` files are parsed (the files asked for first, then product code before
  * tests / examples / docs), files above `maxFileBytes` are skipped, and parse results are
- * cached by modification time and size so a rebuild only re-parses files that changed. Imports
- * are read from each file as it is parsed and resolved per file; every file's imports are
- * resolved again only when files are added or removed.
+ * cached by modification time and size so a rebuild only re-parses files that changed. Import
+ * facts are read from each file as it is parsed and cached with the parse; imports are resolved
+ * again only when the parsed files, their import facts or the project manifests change.
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { IGNORE_DIRS } from '../fileScanner';
 import { buildCallGraph } from './callGraphBuilder';
 import { CallGraphQuery } from './callGraphQuery';
 import { ParsedSource } from './extractors';
 import { classifyPath, isCallGraphSource } from './languages';
 import { SourceParser } from './sourceParser';
-
-/** Directories never scanned (kept in step with the file graph's scanner). */
-export const IGNORE_DIRS: ReadonlySet<string> = new Set([
-    'node_modules', '.git', 'dist', 'build', 'out',
-    '.next', 'coverage', '__pycache__', '.venv', 'venv',
-    '.idea', '.vscode', 'vendor', 'target',
-]);
 
 export const DEFAULT_MAX_FILES = 5000;
 export const DEFAULT_MAX_FILE_BYTES = 1024 * 1024;
@@ -59,11 +53,17 @@ export interface CallGraphBuild {
 }
 
 /** Reads and resolves a file's imports; optional, sharpens call resolution. */
-export interface ImportResolver {
-    /** The import specifiers in a file's source. */
-    extract(rel: string, content: string): string[];
-    /** Resolves specifiers to workspace-relative paths among `files` (all candidate files). */
-    against(files: readonly string[]): (rel: string, specifiers: readonly string[]) => readonly string[];
+export interface ImportResolver<Facts = unknown> {
+    /** True for project manifests (tsconfig.json, Cargo.toml, ...) the resolver reads. */
+    isConfigFile?(name: string): boolean;
+    /** What resolution needs to know about one file, read from its source when it is parsed. */
+    extract(rel: string, content: string): Facts;
+    /**
+     * A resolver over the parsed files (workspace-relative path -> facts) and the project
+     * manifests (workspace-relative paths). It returns the workspace-relative paths a file's
+     * imports resolve to. Made again whenever the files, their facts or the manifests change.
+     */
+    against(root: string, files: ReadonlyMap<string, Facts>, configFiles: readonly string[]): (rel: string) => readonly string[];
 }
 
 export interface Progress {
@@ -82,8 +82,10 @@ interface CacheEntry {
     size: number;
     mtimeMs: number;
     parsed: ParsedSource | null;
-    specifiers: string[];
-    /** Resolved imports; cleared when the set of candidate files changes. */
+    /** Import facts from the import resolver, and their serialized form to detect changes. */
+    facts?: unknown;
+    factsKey?: string;
+    /** Resolved imports; cleared whenever the resolver is made again. */
     imports?: readonly string[];
 }
 
@@ -101,8 +103,8 @@ function yieldToEventLoop(): Promise<void> {
 
 export class CallGraphIndex {
     private readonly cache = new Map<string, CacheEntry>();
-    /** Resolves imports against the candidate files it was made for. */
-    private resolution?: { files: string; resolve: ReturnType<ImportResolver['against']> };
+    /** Resolves imports for the parsed files and manifests it was made for. */
+    private resolution?: { configKey: string; resolve: ReturnType<ImportResolver['against']> };
 
     constructor(
         private readonly parser: SourceParser = new SourceParser(),
@@ -119,7 +121,7 @@ export class CallGraphIndex {
         const maxFiles = Math.max(1, options.maxFiles ?? DEFAULT_MAX_FILES);
         const maxFileBytes = Math.max(1, options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES);
 
-        const all = await this.walk(options.root);
+        const { sources: all, configs } = await this.walk(options.root);
         const small = all.filter(f => f.size <= maxFileBytes);
         const priority = new Map((options.priorityFiles ?? []).map((rel, i) => [rel, i]));
         const rank = (f: CandidateFile) => {
@@ -135,6 +137,7 @@ export class CallGraphIndex {
         const parsed = new Map<string, ParsedSource>();
         const live = new Set<string>();
         let reparsed = 0;
+        let factsChanged = false;
         for (let i = 0; i < selected.length; i++) {
             if (progress?.isCancellationRequested) {
                 throw new CancelledError();
@@ -143,7 +146,9 @@ export class CallGraphIndex {
             live.add(file.rel);
             let entry = this.cache.get(file.rel);
             if (!entry || entry.size !== file.size || entry.mtimeMs !== file.mtimeMs) {
+                const previousFacts = entry ? entry.factsKey : null;
                 entry = { size: file.size, mtimeMs: file.mtimeMs, ...await this.parseFile(file) };
+                factsChanged ||= entry.factsKey !== previousFacts;
                 this.cache.set(file.rel, entry);
                 reparsed++;
                 if (reparsed % YIELD_EVERY === 0) {
@@ -159,23 +164,34 @@ export class CallGraphIndex {
         for (const rel of [...this.cache.keys()]) {
             if (!live.has(rel)) {
                 this.cache.delete(rel);
+                factsChanged = true;
             }
         }
 
         const imports = new Map<string, readonly string[]>();
         if (this.importResolver) {
-            const files = all.map(f => f.rel).sort();
-            const key = files.join('\n');
-            if (this.resolution?.files !== key) {
-                this.resolution = { files: key, resolve: this.importResolver.against(files) };
-                this.cache.forEach(entry => { entry.imports = undefined; });
-            }
             let resolved = 0;
             try {
+                // Resolving one file can depend on what other files declare (Java packages, Go
+                // symbols, C# namespaces, ...), so any change to the facts makes a new resolver.
+                const configKey = configs.map(c => `${c.rel}\0${c.size}\0${c.mtimeMs}`).join('\n');
+                if (!this.resolution || factsChanged || this.resolution.configKey !== configKey) {
+                    const facts = new Map<string, unknown>();
+                    for (const file of selected) {
+                        const entry = this.cache.get(file.rel)!;
+                        entry.imports = undefined;
+                        if (entry.facts !== undefined) {
+                            facts.set(file.rel, entry.facts);
+                        }
+                    }
+                    this.resolution = undefined;
+                    const resolve = this.importResolver.against(options.root, facts, configs.map(c => c.rel));
+                    this.resolution = { configKey, resolve };
+                }
                 for (const file of selected) {
                     const entry = this.cache.get(file.rel)!;
                     if (!entry.imports) {
-                        entry.imports = this.resolution.resolve(file.rel, entry.specifiers);
+                        entry.imports = this.resolution.resolve(file.rel);
                         if (++resolved % YIELD_EVERY === 0) {
                             await yieldToEventLoop();
                         }
@@ -202,21 +218,37 @@ export class CallGraphIndex {
         };
     }
 
-    private async parseFile(file: CandidateFile): Promise<{ parsed: ParsedSource | null; specifiers: string[] }> {
+    private async parseFile(file: CandidateFile): Promise<Pick<CacheEntry, 'parsed' | 'facts' | 'factsKey'>> {
+        let content: string;
         try {
-            const content = await fs.promises.readFile(file.abs, 'utf-8');
-            return {
-                parsed: await this.parser.parse(file.rel, content),
-                specifiers: this.importResolver?.extract(file.rel, content) ?? [],
-            };
+            content = await fs.promises.readFile(file.abs, 'utf-8');
+        } catch (err) {
+            console.error(`Codebase Explorer: could not read ${file.rel}:`, err);
+            return { parsed: null };
+        }
+        let parsed: ParsedSource | null = null;
+        try {
+            parsed = await this.parser.parse(file.rel, content);
         } catch (err) {
             console.error(`Codebase Explorer: could not parse ${file.rel}:`, err);
-            return { parsed: null, specifiers: [] };
+        }
+        if (!this.importResolver) {
+            return { parsed };
+        }
+        try {
+            const facts = this.importResolver.extract(file.rel, content);
+            return { parsed, facts, factsKey: JSON.stringify(facts) ?? '' };
+        } catch (err) {
+            console.error(`Codebase Explorer: could not read the imports of ${file.rel}:`, err);
+            return { parsed };
         }
     }
 
-    private async walk(root: string): Promise<CandidateFile[]> {
+    /** Supported source files and, when the import resolver reads any, project manifests. */
+    private async walk(root: string): Promise<{ sources: CandidateFile[]; configs: CandidateFile[] }> {
         const out: CandidateFile[] = [];
+        const configs: CandidateFile[] = [];
+        const isConfig = (name: string) => this.importResolver?.isConfigFile?.(name) ?? false;
         const dirs = [root];
         while (dirs.length > 0) {
             const dir = dirs.pop()!;
@@ -232,10 +264,10 @@ export class CallGraphIndex {
                     if (!IGNORE_DIRS.has(entry.name)) {
                         dirs.push(abs);
                     }
-                } else if (entry.isFile() && isCallGraphSource(entry.name)) {
+                } else if (entry.isFile() && (isCallGraphSource(entry.name) || isConfig(entry.name))) {
                     try {
                         const stat = await fs.promises.stat(abs);
-                        out.push({
+                        (isCallGraphSource(entry.name) ? out : configs).push({
                             rel: path.relative(root, abs).replace(/\\/g, '/'),
                             abs,
                             size: stat.size,
@@ -247,6 +279,7 @@ export class CallGraphIndex {
                 }
             }
         }
-        return out;
+        configs.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+        return { sources: out, configs };
     }
 }

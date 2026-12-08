@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { after, before, describe, it } from 'node:test';
 import { CallGraphIndex, ImportResolver } from '../../callgraph/callGraphIndex';
+import { fileGraphImports } from '../../callgraph/fileGraphImports';
 import { classifyPath, languageFamily } from '../../callgraph/languages';
 
 describe('CallGraphIndex', () => {
@@ -86,21 +87,24 @@ describe('CallGraphIndex', () => {
     /** Resolves `from .name import ...` to a sibling `name.py`, counting the work it does. */
     function countingResolver() {
         const counts = { extract: 0, against: 0, resolve: 0 };
-        const resolver: ImportResolver = {
+        let configs: readonly string[] = [];
+        const resolver: ImportResolver<string[]> = {
+            isConfigFile: name => name === 'pyproject.toml',
             extract(_rel, content) {
                 counts.extract++;
                 return [...content.matchAll(/^from \.(\w+) import/gm)].map(m => m[1]);
             },
-            against(files) {
+            against(_root, files, configFiles) {
                 counts.against++;
-                return (rel, specifiers) => {
+                configs = configFiles;
+                return rel => {
                     counts.resolve++;
                     const dir = path.posix.dirname(rel);
-                    return specifiers.map(s => path.posix.join(dir, `${s}.py`)).filter(f => files.includes(f));
+                    return (files.get(rel) ?? []).map(s => path.posix.join(dir, `${s}.py`)).filter(f => files.has(f));
                 };
             },
         };
-        return { counts, resolver };
+        return { counts, resolver, configs: () => configs };
     }
 
     it('uses the import resolver to prefer imported functions', async () => {
@@ -114,29 +118,70 @@ describe('CallGraphIndex', () => {
         }
     });
 
-    it('re-resolves only a changed file\'s imports, and every file\'s when files are added', async () => {
+    it('re-resolves only a changed file when its imports are unchanged, and every file otherwise', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cex-imports-'));
-        const put = (name: string, content: string) => fs.writeFileSync(path.join(dir, name), content);
+        const put = (name: string, content: string, mtime = Date.now()) => {
+            fs.writeFileSync(path.join(dir, name), content);
+            const when = new Date(mtime);
+            fs.utimesSync(path.join(dir, name), when, when);
+        };
         try {
             put('a.py', 'from .b import f\n\ndef main():\n    f()\n');
             put('b.py', 'def f():\n    pass\n');
             put('c.py', 'def f():\n    pass\n');
-            const { counts, resolver } = countingResolver();
+            const { counts, resolver, configs } = countingResolver();
             const index = new CallGraphIndex(undefined, resolver);
             const first = await index.build({ root: dir });
             assert.deepEqual(first.query.graph.get('a.py::main')!.calls, ['b.py::f']);
             assert.deepEqual(counts, { extract: 3, against: 1, resolve: 3 });
 
-            put('a.py', 'from .c import f\n\ndef main():\n    f()\n');
-            const future = new Date(Date.now() + 5000);
-            fs.utimesSync(path.join(dir, 'a.py'), future, future);
+            await index.build({ root: dir });
+            assert.deepEqual(counts, { extract: 3, against: 1, resolve: 3 });
+
+            // A body edit keeps the resolver and re-resolves only the edited file.
+            put('b.py', 'def f():\n    return 1\n', Date.now() + 5000);
+            await index.build({ root: dir });
+            assert.deepEqual(counts, { extract: 4, against: 1, resolve: 4 });
+
+            // Changed imports make a new resolver, since one file's facts can affect another's.
+            put('a.py', 'from .c import f\n\ndef main():\n    f()\n', Date.now() + 10000);
             const changed = await index.build({ root: dir });
             assert.deepEqual(changed.query.graph.get('a.py::main')!.calls, ['c.py::f']);
-            assert.deepEqual(counts, { extract: 4, against: 1, resolve: 4 });
+            assert.deepEqual(counts, { extract: 5, against: 2, resolve: 7 });
 
             put('d.py', 'def g():\n    pass\n');
             await index.build({ root: dir });
-            assert.deepEqual(counts, { extract: 5, against: 2, resolve: 8 });
+            assert.deepEqual(counts, { extract: 6, against: 3, resolve: 11 });
+
+            put('pyproject.toml', '[project]\nname = "x"\n');
+            await index.build({ root: dir });
+            assert.deepEqual(counts, { extract: 6, against: 4, resolve: 15 });
+            assert.deepEqual(configs(), ['pyproject.toml']);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('resolves imports with the file graph\'s resolver, including same-package Java classes', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cex-filegraph-imports-'));
+        const put = (rel: string, content: string) => {
+            fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
+            fs.writeFileSync(path.join(dir, rel), content);
+        };
+        try {
+            // Two Helper.format methods: the call resolves to the one in Main's own package,
+            // which needs no import and is only found through the other file's declared package.
+            put('src/com/app/Main.java', 'package com.app;\nclass Main {\n  void run() { Helper.format(); }\n}\n');
+            put('src/com/app/Helper.java', 'package com.app;\nclass Helper {\n  static void format() {}\n}\n');
+            put('src/com/other/Helper.java', 'package com.other;\nclass Helper {\n  static void format() {}\n}\n');
+            put('web/app.ts', "import { helper } from '@/util';\nexport function main() { helper(); }\n");
+            put('web/src/util.ts', 'export function helper() {}\n');
+            put('web/lib/util.ts', 'export function helper() {}\n');
+            put('web/tsconfig.json', '{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } } }\n');
+            const { query } = await new CallGraphIndex(undefined, fileGraphImports).build({ root: dir });
+            assert.deepEqual(query.graph.get('src/com/app/Main.java::Main.run')!.calls,
+                ['src/com/app/Helper.java::Helper.format']);
+            assert.deepEqual(query.graph.get('web/app.ts::main')!.calls, ['web/src/util.ts::helper']);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
